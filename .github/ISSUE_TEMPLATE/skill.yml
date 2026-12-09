@@ -1,0 +1,29 @@
+name: The agent made a poor chart
+description: The skill was loaded, but the agent chose the wrong chart, wrote a weak title or ignored a rule.
+labels: [skill]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent
+      description: Claude Code, Codex, Cursor, Copilot, Gemini CLI… and the model if you know it.
+    validations:
+      required: true
+  - type: textarea
+    id: prompt
+    attributes:
+      label: What you asked for
+      description: Your prompt, and a sample of the data if you can share it.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What it made
+      description: The chart, and the spec or code it wrote.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What a graphics editor would have done

@@ -1,0 +1,26 @@
+{
+  "type": "column",
+  "locale": "ko-KR",
+  "title": "한국 태양광 발전량, 10년 새 9배로",
+  "subtitle": "한국의 연간 태양광 발전량, 테라와트시(TWh)",
+  "x": "year",
+  "y": {"field": "twh", "unit": "TWh"},
+  "highlight": [2015, 2025],
+  "source": "Ember; Energy Institute via Our World in Data",
+  "data": [
+    {"year": 2012, "twh": 1.1},
+    {"year": 2013, "twh": 1.7},
+    {"year": 2014, "twh": 2.7},
+    {"year": 2015, "twh": 4.2},
+    {"year": 2016, "twh": 5.5},
+    {"year": 2017, "twh": 7.7},
+    {"year": 2018, "twh": 10.2},
+    {"year": 2019, "twh": 14.2},
+    {"year": 2020, "twh": 19.3},
+    {"year": 2021, "twh": 24.7},
+    {"year": 2022, "twh": 30.7},
+    {"year": 2023, "twh": 33.2},
+    {"year": 2024, "twh": 32.7},
+    {"year": 2025, "twh": 37.8}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "parts",
+  "locale": "ko-KR",
+  "title": "한국 전기의 89%는 석탄·원자력·가스",
+  "subtitle": "2025년 한국 발전량의 에너지원별 비중",
+  "x": "source",
+  "y": "share",
+  "highlight": ["석탄", "원자력", "가스"],
+  "source": "Ember; Energy Institute via Our World in Data",
+  "notes": "기타: 풍력, 수력, 바이오에너지, 석유 등.",
+  "data": [
+    {"source": "석탄", "share": 31.1},
+    {"source": "원자력", "share": 29.6},
+    {"source": "가스", "share": 27.9},
+    {"source": "태양광", "share": 6.1},
+    {"source": "기타", "share": 5.3}
+  ]
+}

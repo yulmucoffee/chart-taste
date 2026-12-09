@@ -1,0 +1,23 @@
+{
+  "type": "waffle",
+  "mode": "percent",
+  "title": "France and Sweden run almost entirely on low-carbon power",
+  "subtitle": "Share of electricity from nuclear and renewables, 2025, %",
+  "x": "country",
+  "y": "low_carbon_share",
+  "sort": "desc",
+  "highlight": ["France", "Sweden"],
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "data": [
+    {"country": "Sweden", "low_carbon_share": 99},
+    {"country": "France", "low_carbon_share": 95},
+    {"country": "Brazil", "low_carbon_share": 89},
+    {"country": "Canada", "low_carbon_share": 77},
+    {"country": "United Kingdom", "low_carbon_share": 64},
+    {"country": "Germany", "low_carbon_share": 59},
+    {"country": "China", "low_carbon_share": 42},
+    {"country": "United States", "low_carbon_share": 43},
+    {"country": "Japan", "low_carbon_share": 33},
+    {"country": "India", "low_carbon_share": 27}
+  ]
+}

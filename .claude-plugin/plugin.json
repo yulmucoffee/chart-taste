@@ -1,0 +1,27 @@
+{
+  "name": "chart-taste",
+  "description": "Charts that state the finding. Gives coding agents a newsroom graphics desk's chart taste: a headline that says what happened, the point in color and the rest in gray, direct labels, one axis, a source line. Includes a zero-dependency renderer (JSON spec to SVG, PNG or HTML) with 26 chart types and an editorial linter, plus recipes for matplotlib, Plotly, Chart.js, ECharts, Vega-Lite (and Altair), D3, Observable Plot and Recharts.",
+  "version": "0.1.0",
+  "author": {
+    "name": "yulmucoffee",
+    "url": "https://github.com/yulmucoffee"
+  },
+  "homepage": "https://yulmucoffee.github.io/chart-taste/",
+  "repository": "https://github.com/yulmucoffee/chart-taste",
+  "license": "MIT",
+  "keywords": [
+    "charts",
+    "data-visualization",
+    "dataviz",
+    "svg",
+    "editorial",
+    "newsroom",
+    "matplotlib",
+    "plotly",
+    "d3",
+    "vega-lite",
+    "echarts",
+    "chartjs",
+    "recharts"
+  ]
+}

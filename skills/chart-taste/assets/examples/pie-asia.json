@@ -1,0 +1,15 @@
+{
+  "type": "pie",
+  "title": "Asia now makes more than half of the world's electricity",
+  "subtitle": "Share of world electricity generation, 2025",
+  "x": "region",
+  "y": "twh",
+  "show": "percent",
+  "highlight": ["Asia"],
+  "source": "Ember via Our World in Data",
+  "notes": "Asia as defined by Ember: excludes the Middle East.",
+  "data": [
+    {"region": "Asia", "twh": 16729},
+    {"region": "Rest of the world", "twh": 15043}
+  ]
+}

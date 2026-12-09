@@ -1,0 +1,13 @@
+{
+  "type": "kpi",
+  "title": "Solar grew 30% in 2025 while coal slipped",
+  "subtitle": "World electricity generation, 2025, terawatt-hours",
+  "items": [
+    {"label": "Solar", "value": 2779, "previous": 2143, "suffix": " TWh", "deltaLabel": "vs 2024", "spark": [256, 327, 445, 575, 698, 853, 1054, 1333, 1664, 2143, 2779]},
+    {"label": "Wind", "value": 2713, "previous": 2510, "suffix": " TWh", "deltaLabel": "vs 2024", "spark": [830, 960, 1139, 1268, 1421, 1591, 1857, 2108, 2319, 2510, 2713]},
+    {"label": "Coal", "value": 10472, "previous": 10539, "suffix": " TWh", "deltaLabel": "vs 2024", "good": "down", "spark": [9284, 9328, 9655, 10033, 9826, 9437, 10156, 10240, 10396, 10539, 10472]},
+    {"label": "Fossil share", "value": 57.4, "previous": 59.1, "suffix": "%", "deltaFormat": "points", "deltaLabel": "vs 2024", "good": "down", "spark": [66.5, 65.9, 65.3, 64.9, 63.7, 62.1, 62.1, 61.4, 60.6, 59.1, 57.4]}
+  ],
+  "highlight": ["Solar"],
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data"
+}

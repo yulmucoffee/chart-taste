@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: [18, 20, 22, 24]
+        include:
+          - { os: macos-latest, node: 22 }
+          - { os: windows-latest, node: 22 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+
+  gallery:
+    name: gallery is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/build-gallery.mjs
+      - name: docs/ matches the renderer
+        run: git diff --exit-code -- docs || (echo "Run 'npm run gallery' and commit docs/." && exit 1)
+      - run: node scripts/build-skill-zip.mjs
+
+  recipes:
+    name: recipes render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install matplotlib pandas plotly altair
+      - run: npm ci --prefix scripts/recipes
+      - run: npx --prefix scripts/recipes playwright install --with-deps chromium
+      - run: node scripts/recipes/run-recipes.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recipe-renders
+          path: scripts/recipes/out/*.png

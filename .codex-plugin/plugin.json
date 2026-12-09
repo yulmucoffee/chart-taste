@@ -1,0 +1,51 @@
+{
+  "name": "chart-taste",
+  "description": "Charts that state the finding. Gives coding agents a newsroom graphics desk's chart taste: a headline that says what happened, the point in color and the rest in gray, direct labels, one axis, a source line. Includes a zero-dependency renderer (JSON spec to SVG, PNG or HTML) with 26 chart types and an editorial linter, plus recipes for matplotlib, Plotly, Chart.js, ECharts, Vega-Lite (and Altair), D3, Observable Plot and Recharts.",
+  "version": "0.1.0",
+  "author": {
+    "name": "yulmucoffee",
+    "url": "https://github.com/yulmucoffee"
+  },
+  "homepage": "https://yulmucoffee.github.io/chart-taste/",
+  "repository": "https://github.com/yulmucoffee/chart-taste",
+  "license": "MIT",
+  "keywords": [
+    "charts",
+    "data-visualization",
+    "dataviz",
+    "svg",
+    "editorial",
+    "newsroom",
+    "matplotlib",
+    "plotly",
+    "d3",
+    "vega-lite",
+    "echarts",
+    "chartjs",
+    "recharts"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "chart-taste",
+    "shortDescription": "Charts that state the finding",
+    "longDescription": "chart-taste makes the charts a newsroom graphics desk would make. Before drawing, the agent writes the one sentence the reader should leave with, and that sentence becomes the title. The thing the title is about is in color; everything else is gray context. Lines and bars are labeled directly, there is one axis, bars start at zero, gridlines are hairlines and the source sits in the footer.\n\nThe agent writes a short JSON spec and a zero-dependency renderer computes every coordinate from the data, so bars are the right length and labels don't collide. Output is SVG for docs and READMEs, 2x PNG for slides and posts, or a self-contained HTML page with tooltips, a data table and light and dark versions. An editorial linter flags label-like titles, missing sources, dual axes and too many colors before you see the chart.\n\n26 chart types: line, area, column, bar, dot, lollipop, dumbbell, slope, bump, scatter, bubble, histogram, beeswarm, strip, range, heatmap, calendar, waffle, donut, pie, parts, treemap, waterfall, pyramid, KPI tiles and tables, plus small multiples. When the chart belongs in your code, recipes carry the same look into matplotlib, Plotly, Chart.js, ECharts, Vega-Lite (and Altair), D3, Observable Plot and Recharts.",
+    "developerName": "yulmucoffee",
+    "category": "Creativity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://yulmucoffee.github.io/chart-taste/",
+    "supportURL": "https://github.com/yulmucoffee/chart-taste/issues",
+    "privacyPolicyURL": "https://github.com/yulmucoffee/chart-taste/blob/main/PRIVACY.md",
+    "termsOfServiceURL": "https://github.com/yulmucoffee/chart-taste/blob/main/LICENSE",
+    "defaultPrompt": [
+      "Chart this CSV. What's the story?",
+      "Make a chart for the README showing how our downloads grew.",
+      "Restyle the charts in this notebook so they look like they came from a newspaper."
+    ],
+    "brandColor": "#e4572e",
+    "logo": "./assets/logo.png",
+    "composerIcon": "./assets/composer-icon.png"
+  }
+}

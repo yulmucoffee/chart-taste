@@ -1,0 +1,19 @@
+{
+  "type": "waterfall",
+  "title": "Solar covered three-quarters of the rise in world electricity in 2025",
+  "subtitle": "Change in world electricity generation by source, 2024 to 2025, terawatt-hours",
+  "x": "step",
+  "y": {"field": "twh", "unit": "TWh"},
+  "total": "2025",
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "data": [
+    {"step": "2024", "twh": 30930},
+    {"step": "Solar", "twh": 636},
+    {"step": "Wind", "twh": 204},
+    {"step": "Gas", "twh": 38},
+    {"step": "Nuclear", "twh": 34},
+    {"step": "Hydro and bioenergy", "twh": 9},
+    {"step": "Oil", "twh": -12},
+    {"step": "Coal", "twh": -67}
+  ]
+}

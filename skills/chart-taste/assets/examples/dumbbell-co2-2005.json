@@ -1,0 +1,25 @@
+{
+  "type": "dumbbell",
+  "title": "US emissions fell by a fifth since 2005; China's more than doubled",
+  "subtitle": "Fossil CO₂ emissions, million tonnes, 2005 and 2024, the 12 largest emitters",
+  "y": "country",
+  "from": "2005",
+  "to": "2024",
+  "x": {"unit": "Mt"},
+  "highlight": ["China", "United States"],
+  "source": "Global Carbon Budget via Our World in Data",
+  "data": [
+    {"country": "China", "2005": 5914, "2024": 12401},
+    {"country": "United States", "2005": 6125, "2024": 4912},
+    {"country": "India", "2005": 1182, "2024": 3176},
+    {"country": "Russia", "2005": 1566, "2024": 1788},
+    {"country": "Japan", "2005": 1285, "2024": 970},
+    {"country": "Iran", "2005": 471, "2024": 843},
+    {"country": "Indonesia", "2005": 353, "2024": 792},
+    {"country": "Saudi Arabia", "2005": 393, "2024": 631},
+    {"country": "South Korea", "2005": 499, "2024": 585},
+    {"country": "Germany", "2005": 867, "2024": 574},
+    {"country": "Canada", "2005": 572, "2024": 540},
+    {"country": "Brazil", "2005": 364, "2024": 491}
+  ]
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#faf8f3"/>
+  <rect x="96" y="232" width="72" height="184" rx="6" fill="#bbb6aa"/>
+  <rect x="220" y="296" width="72" height="120" rx="6" fill="#bbb6aa"/>
+  <rect x="344" y="112" width="72" height="304" rx="6" fill="#e4572e"/>
+  <rect x="72" y="412" width="368" height="10" rx="2" fill="#1b1a17"/>
+</svg>

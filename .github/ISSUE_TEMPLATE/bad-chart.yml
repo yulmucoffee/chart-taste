@@ -1,0 +1,30 @@
+name: A chart came out wrong
+description: Overlapping labels, a wrong number, something cut off, an ugly default.
+labels: [rendering]
+body:
+  - type: textarea
+    id: spec
+    attributes:
+      label: The spec
+      description: The smallest spec that shows the problem. Paste it as JSON.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What you got
+      description: Drag in the PNG or SVG it produced.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `chart-taste --version` (or the commit), and your Node version.

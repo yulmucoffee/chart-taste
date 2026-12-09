@@ -1,0 +1,14 @@
+{
+  "type": "donut",
+  "title": "Fossil fuels still make most of the world's electricity",
+  "subtitle": "Share of world electricity generation by source, 2025",
+  "x": "source",
+  "y": "share",
+  "highlight": ["Fossil fuels"],
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "data": [
+    {"source": "Fossil fuels", "share": 57.4},
+    {"source": "Renewables", "share": 33.8},
+    {"source": "Nuclear", "share": 8.8}
+  ]
+}

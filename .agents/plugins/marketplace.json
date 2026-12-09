@@ -1,0 +1,20 @@
+{
+  "name": "chart-taste",
+  "interface": {
+    "displayName": "chart-taste"
+  },
+  "plugins": [
+    {
+      "name": "chart-taste",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Creativity"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "parts",
+  "title": "Coal still makes a third of the world's electricity",
+  "subtitle": "Share of world electricity generation by source, 2025",
+  "x": "source",
+  "y": "share",
+  "highlight": ["Coal"],
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "notes": "Other: oil, bioenergy, geothermal and other renewables.",
+  "data": [
+    {"source": "Coal", "share": 33.0},
+    {"source": "Gas", "share": 21.8},
+    {"source": "Hydro", "share": 14.0},
+    {"source": "Wind and solar", "share": 17.3},
+    {"source": "Nuclear", "share": 8.8},
+    {"source": "Other", "share": 5.2}
+  ]
+}

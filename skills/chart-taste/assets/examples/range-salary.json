@@ -1,0 +1,20 @@
+{
+  "type": "range",
+  "title": "Senior engineers' pay varies the most",
+  "subtitle": "Base salary range by level, thousands of dollars, with the median marked",
+  "y": "level",
+  "low": "low",
+  "high": "high",
+  "mid": "median",
+  "x": {"prefix": "$", "suffix": "K"},
+  "highlight": ["Senior"],
+  "sort": "none",
+  "source": "Illustrative data",
+  "data": [
+    {"level": "Junior", "low": 68, "median": 80, "high": 92},
+    {"level": "Mid-level", "low": 90, "median": 110, "high": 135},
+    {"level": "Senior", "low": 115, "median": 150, "high": 215},
+    {"level": "Staff", "low": 175, "median": 205, "high": 255},
+    {"level": "Principal", "low": 210, "median": 240, "high": 285}
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "type": "treemap",
+  "title": "China emits more CO₂ than the next five countries combined",
+  "subtitle": "Fossil CO₂ emissions by country, 2024, million tonnes, the 20 largest emitters",
+  "x": "country",
+  "y": "co2",
+  "show": "both",
+  "highlight": ["China"],
+  "source": "Global Carbon Budget via Our World in Data",
+  "data": [
+    {"country": "China", "co2": 12401},
+    {"country": "United States", "co2": 4912},
+    {"country": "India", "co2": 3176},
+    {"country": "Russia", "co2": 1788},
+    {"country": "Japan", "co2": 970},
+    {"country": "Iran", "co2": 843},
+    {"country": "Indonesia", "co2": 792},
+    {"country": "Saudi Arabia", "co2": 631},
+    {"country": "South Korea", "co2": 585},
+    {"country": "Germany", "co2": 574},
+    {"country": "Canada", "co2": 540},
+    {"country": "Brazil", "co2": 491},
+    {"country": "Mexico", "co2": 471},
+    {"country": "Turkey", "co2": 468},
+    {"country": "South Africa", "co2": 466},
+    {"country": "Australia", "co2": 384},
+    {"country": "Vietnam", "co2": 357},
+    {"country": "United Kingdom", "co2": 318},
+    {"country": "Malaysia", "co2": 300},
+    {"country": "Italy", "co2": 298}
+  ]
+}

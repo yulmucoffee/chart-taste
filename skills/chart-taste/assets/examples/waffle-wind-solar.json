@@ -1,0 +1,14 @@
+{
+  "type": "waffle",
+  "title": "Out of every 100 kilowatt-hours, 17 now come from wind and sun",
+  "subtitle": "World electricity generation, 2025, %",
+  "x": "source",
+  "y": "share",
+  "highlight": ["Wind and solar"],
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "data": [
+    {"source": "Wind and solar", "share": 17.3},
+    {"source": "Hydro, nuclear and other low-carbon", "share": 25.3},
+    {"source": "Fossil fuels", "share": 57.4}
+  ]
+}

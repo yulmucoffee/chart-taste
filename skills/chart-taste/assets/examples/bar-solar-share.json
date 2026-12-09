@@ -1,0 +1,24 @@
+{
+  "type": "bar",
+  "title": "Spain and the Netherlands now get a fifth of their electricity from the sun",
+  "subtitle": "Solar share of electricity generation, 2025, countries generating over 100 TWh a year",
+  "x": {"field": "solar_share", "format": "points"},
+  "y": "country",
+  "highlight": ["Spain", "Netherlands"],
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "notes": "Top 12 of the 32 countries with 2025 data.",
+  "data": [
+    {"country": "Spain", "solar_share": 21.8},
+    {"country": "Netherlands", "solar_share": 21.1},
+    {"country": "Australia", "solar_share": 19.6},
+    {"country": "Pakistan", "solar_share": 18.8},
+    {"country": "Germany", "solar_share": 17.9},
+    {"country": "Italy", "solar_share": 16.9},
+    {"country": "Brazil", "solar_share": 11.8},
+    {"country": "Poland", "solar_share": 11.3},
+    {"country": "China", "solar_share": 11.1},
+    {"country": "Turkey", "solar_share": 10.5},
+    {"country": "Japan", "solar_share": 9.8},
+    {"country": "India", "solar_share": 9.4}
+  ]
+}

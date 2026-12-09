@@ -1,0 +1,26 @@
+{
+  "type": "pyramid",
+  "title": "Denmark leads on wind, Hungary on solar",
+  "subtitle": "Share of electricity generation from wind and from solar, 2025, %",
+  "category": "country",
+  "left": "wind",
+  "right": "solar",
+  "seriesLabels": {"wind": "Wind", "solar": "Solar"},
+  "x": {"unit": "%"},
+  "colors": {"left": "teal", "right": "saffron"},
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "data": [
+    {"country": "Denmark", "wind": 57.7, "solar": 13.4},
+    {"country": "Uruguay", "wind": 40.6, "solar": 5.1},
+    {"country": "Ireland", "wind": 38.0, "solar": 4.8},
+    {"country": "United Kingdom", "wind": 29.4, "solar": 6.6},
+    {"country": "Germany", "wind": 27.2, "solar": 17.9},
+    {"country": "Portugal", "wind": 26.7, "solar": 17.3},
+    {"country": "Netherlands", "wind": 25.0, "solar": 21.1},
+    {"country": "Spain", "wind": 20.4, "solar": 21.8},
+    {"country": "Greece", "wind": 20.4, "solar": 22.2},
+    {"country": "Australia", "wind": 13.7, "solar": 19.6},
+    {"country": "Chile", "wind": 13.1, "solar": 25.1},
+    {"country": "Hungary", "wind": 1.5, "solar": 27.3}
+  ]
+}

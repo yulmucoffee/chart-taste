@@ -1,0 +1,23 @@
+{
+  "private": true,
+  "name": "chart-taste-recipe-tests",
+  "description": "Runs the code in skills/chart-taste/references/recipes/*.md. Not part of the published package.",
+  "type": "module",
+  "scripts": {
+    "test": "node run-recipes.mjs"
+  },
+  "devDependencies": {
+    "@observablehq/plot": "0.6.19",
+    "chart.js": "4.6.3",
+    "d3": "7.9.2",
+    "echarts": "6.1.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.11.3",
+    "vega": "6.4.0",
+    "vega-embed": "7.4.1",
+    "vega-lite": "6.5.0"
+  }
+}

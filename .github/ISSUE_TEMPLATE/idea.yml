@@ -1,0 +1,15 @@
+name: Idea or new recipe
+description: A chart type, an option, a library recipe or a locale you need.
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you're trying to show
+      description: The story or the data, not just the chart type. A link to a chart you admire helps.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you'd like chart-taste to do

@@ -1,0 +1,25 @@
+{
+  "type": "column",
+  "title": "World solar power more than doubled in three years",
+  "subtitle": "World electricity generation from solar, terawatt-hours",
+  "x": "year",
+  "y": {"field": "twh", "unit": "TWh"},
+  "highlight": [2022, 2025],
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "data": [
+    {"year": 2012, "twh": 97},
+    {"year": 2013, "twh": 132},
+    {"year": 2014, "twh": 198},
+    {"year": 2015, "twh": 256},
+    {"year": 2016, "twh": 327},
+    {"year": 2017, "twh": 445},
+    {"year": 2018, "twh": 575},
+    {"year": 2019, "twh": 698},
+    {"year": 2020, "twh": 853},
+    {"year": 2021, "twh": 1054},
+    {"year": 2022, "twh": 1333},
+    {"year": 2023, "twh": 1664},
+    {"year": 2024, "twh": 2143},
+    {"year": 2025, "twh": 2779}
+  ]
+}

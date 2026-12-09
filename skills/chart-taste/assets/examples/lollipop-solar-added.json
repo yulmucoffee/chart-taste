@@ -1,0 +1,22 @@
+{
+  "type": "lollipop",
+  "title": "China added more solar power in 2025 than the rest of the world combined",
+  "subtitle": "Increase in solar generation from 2024 to 2025, terawatt-hours",
+  "x": {"field": "added", "unit": "TWh"},
+  "y": "country",
+  "highlight": ["China"],
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "notes": "World: +636 TWh, of which China +336 TWh.",
+  "data": [
+    {"country": "China", "added": 336},
+    {"country": "United States", "added": 85},
+    {"country": "India", "added": 53},
+    {"country": "Brazil", "added": 17},
+    {"country": "Pakistan", "added": 17},
+    {"country": "Germany", "added": 15},
+    {"country": "Turkey", "added": 12},
+    {"country": "Italy", "added": 9},
+    {"country": "France", "added": 7},
+    {"country": "Netherlands", "added": 7}
+  ]
+}

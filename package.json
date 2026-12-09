@@ -1,0 +1,55 @@
+{
+  "name": "chart-taste",
+  "version": "0.1.0",
+  "description": "Charts that state the finding. An Agent Skill plus a zero-dependency renderer that turns a JSON spec into a newsroom-grade SVG, PNG or HTML chart.",
+  "keywords": [
+    "charts",
+    "chart",
+    "data-visualization",
+    "dataviz",
+    "svg",
+    "editorial",
+    "newsroom",
+    "agent-skill",
+    "agent-skills",
+    "claude-code",
+    "codex",
+    "cursor",
+    "skills",
+    "matplotlib",
+    "d3",
+    "vega-lite"
+  ],
+  "homepage": "https://yulmucoffee.github.io/chart-taste/",
+  "bugs": "https://github.com/yulmucoffee/chart-taste/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yulmucoffee/chart-taste.git"
+  },
+  "license": "MIT",
+  "author": "yulmucoffee (https://github.com/yulmucoffee)",
+  "type": "module",
+  "bin": {
+    "chart-taste": "skills/chart-taste/scripts/chart-taste.mjs"
+  },
+  "exports": {
+    ".": "./skills/chart-taste/scripts/lib/index.mjs",
+    "./png": "./skills/chart-taste/scripts/lib/png.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "skills/chart-taste/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "gallery": "node scripts/build-gallery.mjs",
+    "zip": "node scripts/build-skill-zip.mjs",
+    "recipes": "node scripts/recipes/run-recipes.mjs"
+  }
+}

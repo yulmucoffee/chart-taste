@@ -1,0 +1,30 @@
+{
+  "type": "dot",
+  "title": "Germany's electricity emits eight times as much CO₂ as France's",
+  "subtitle": "Carbon intensity of electricity generation, 2024, grams of CO₂ per kilowatt-hour",
+  "x": {"field": "g_per_kwh", "unit": "g"},
+  "y": "country",
+  "highlight": ["Germany", "France"],
+  "sort": "asc",
+  "source": "Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
+  "notes": "Lifecycle emissions, including those from building the plants.",
+  "data": [
+    {"country": "Norway", "g_per_kwh": 30},
+    {"country": "Sweden", "g_per_kwh": 35},
+    {"country": "France", "g_per_kwh": 40},
+    {"country": "Brazil", "g_per_kwh": 106},
+    {"country": "Spain", "g_per_kwh": 146},
+    {"country": "Canada", "g_per_kwh": 185},
+    {"country": "United Kingdom", "g_per_kwh": 216},
+    {"country": "Italy", "g_per_kwh": 281},
+    {"country": "Germany", "g_per_kwh": 336},
+    {"country": "United States", "g_per_kwh": 384},
+    {"country": "South Korea", "g_per_kwh": 416},
+    {"country": "Japan", "g_per_kwh": 483},
+    {"country": "China", "g_per_kwh": 555},
+    {"country": "Australia", "g_per_kwh": 554},
+    {"country": "Poland", "g_per_kwh": 608},
+    {"country": "India", "g_per_kwh": 705},
+    {"country": "South Africa", "g_per_kwh": 717}
+  ]
+}
