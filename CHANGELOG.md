@@ -16,7 +16,10 @@ First release.
   bubble, histogram, beeswarm, strip, heatmap, calendar, donut, pie, waffle, parts, treemap,
   waterfall, pyramid, kpi and table, plus small multiples for line, area and column.
 - An editorial linter (`chart-taste check`) and a palette checker for color blindness and
-  contrast (`chart-taste palette`).
+  contrast (`chart-taste palette`). The renderer also says when it had to leave something out:
+  an annotation outside the chart or on top of another, or a title cut short to fit.
+- The same spec gives the same SVG, byte for byte, from run to run and in any time zone, so
+  charts diff cleanly in git.
 - `chart-taste inspect` describes a data file and suggests charts with starter specs.
 - Data from CSV, TSV (or `;` and `|` separated) and JSON files, or inline rows. Numbers may
   carry thousands separators, decimal commas (`1,5`, `1.234,5`), currency and percent signs;

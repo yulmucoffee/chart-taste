@@ -68,7 +68,7 @@ const RECIPES = [
 // JSON inside <script type="application/json">: "<" escaped so no "</script>" can end it early.
 const jsonScript = (id, value) => `<script type="application/json" id="${id}">${JSON.stringify(value).replace(/</g, '\\u003c')}</script>`;
 
-const code = (cmd) => `<div class="code"><pre><code>${esc(cmd)}</code></pre><button type="button" data-copy>Copy</button></div>`;
+const code = (cmd) => `<div class="code"><pre><code>${esc(cmd)}</code></pre><button type="button" data-copy data-js>Copy</button></div>`;
 
 // items: [{ name, type, facet, light: { svg }, dark: { svg } | null, note }]
 // specs: { name: spec } (complete, data inline); playground: the name the playground opens with.
@@ -77,7 +77,7 @@ export function sitePage({ items, specs, version, css, playground }) {
   const listJoin = (xs) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
   const figure = (it) => `<figure id="${esc(it.name)}" data-job="${it.job}" data-name="${esc(it.name)}">
 <div class="chart-box"><div class="ct-variant ct-light">${it.light.svg}</div>${it.dark ? `<div class="ct-variant ct-dark">${it.dark.svg}</div>` : ''}</div>
-<figcaption><span class="kind">${esc(it.kind)}</span><button type="button" data-spec="${esc(it.name)}">Spec</button><button type="button" data-edit="${esc(it.name)}">Edit</button>${it.note ? `<span class="note">${esc(it.note)}</span>` : ''}</figcaption>
+<figcaption><span class="kind">${esc(it.kind)}</span><button type="button" data-spec="${esc(it.name)}" data-js>Spec</button><button type="button" data-edit="${esc(it.name)}" data-js>Edit</button>${it.note ? `<span class="note">${esc(it.note)}</span>` : ''}</figcaption>
 </figure>`;
   const options = items.map((it) => `<option value="${esc(it.name)}"${it.name === playground ? ' selected' : ''}>${esc(it.kind)}: ${esc(specs[it.name].title ?? it.name)}</option>`).join('\n');
 
@@ -96,7 +96,7 @@ export function sitePage({ items, specs, version, css, playground }) {
 <meta property="og:url" content="${SITE}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="modulepreload" href="lib/index.mjs">
-<script>try{var t=localStorage.getItem('ct-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>document.documentElement.classList.add('js');try{var t=localStorage.getItem('ct-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 ${css}</style>
 </head>
@@ -106,7 +106,7 @@ ${css}</style>
 <header class="bar">
 <a class="mark" href="#main">chart-taste</a>
 <nav aria-label="Sections"><a href="#try">Try it</a><a href="#gallery">Gallery</a><a href="#rules">Rules</a><a href="#install">Install</a><a class="keep" href="${REPO}">GitHub</a></nav>
-<button type="button" id="theme" aria-pressed="false">Dark theme</button>
+<button type="button" id="theme" aria-pressed="false" data-js>Dark theme</button>
 </header>
 
 <main id="main">
@@ -114,7 +114,7 @@ ${css}</style>
 <h1 class="edit" id="edit"><span class="vh">Not </span><del>Electricity generation by source, 2000–2025</del><span class="vh">, but </span><ins>Solar overtook wind for the first time in 2025</ins></h1>
 <p class="lead">A newsroom graphics editor's first edit is the title: say what the chart shows. <strong>chart-taste</strong> teaches that edit, and the rest of the desk's rules, to Claude Code, Codex, Cursor and other coding agents. It comes with a renderer that has no dependencies and draws the chart to match.</p>
 <div class="install">
-<div class="cmd"><code id="cmd">npx skills add yulmucoffee/chart-taste</code><button type="button" data-copy="#cmd">Copy</button></div>
+<div class="cmd"><code id="cmd">npx skills add yulmucoffee/chart-taste</code><button type="button" data-copy="#cmd" data-js>Copy</button></div>
 <p>Works with any agent that reads SKILL.md. <a href="#install">Other ways to install</a></p>
 </div>
 
@@ -126,7 +126,7 @@ ${STEPS.map(([, alt], i) => `<img src="img/makeover-${i}.webp" width="1120" heig
 <ol class="steps">
 ${STEPS.map(([label], i) => `<li><button type="button" data-step="${i}"${i === STEPS.length - 1 ? ' aria-current="step"' : ''}>${esc(label)}</button></li>`).join('\n')}
 </ol>
-<button type="button" class="replay" id="replay">Play the edit again</button>
+<button type="button" class="replay" id="replay" data-js>Play the edit again</button>
 <p class="vh" aria-live="polite" id="step-live"></p>
 </figcaption>
 </figure>
@@ -135,7 +135,8 @@ ${STEPS.map(([label], i) => `<li><button type="button" data-step="${i}"${i === S
 <section class="block" id="try" aria-labelledby="try-h">
 <h2 id="try-h">Try it</h2>
 <p class="intro">Edit the spec and the chart redraws. The notes under it are the ones your agent reads, and fixes, before it shows you a chart.</p>
-<div class="pg">
+<noscript><p class="intro">The playground needs JavaScript. Every chart in the gallery below is on the page as an image, and its spec is in the repository.</p></noscript>
+<div class="pg" data-js>
 <div>
 <div class="pg-controls"><label for="pg-example">Example</label><select id="pg-example">
 ${options}
@@ -144,7 +145,7 @@ ${options}
 <p class="hint" id="pg-hint">Try a title that only names the data, like "Solar share by country", and read the notes.</p>
 </div>
 <div>
-<div class="pg-chart" id="pg-chart"><noscript><p>The playground needs JavaScript. Every chart below is also on the page as an image.</p></noscript></div>
+<div class="pg-chart" id="pg-chart"></div>
 <div class="notes" aria-live="polite"><h3>Editor's notes</h3><ul id="pg-notes"></ul></div>
 <div class="pg-actions"><button type="button" id="pg-copy">Copy spec</button><button type="button" id="pg-svg">Download SVG</button></div>
 </div>
@@ -162,10 +163,10 @@ ${RULES.map(([rule, why]) => `<li><strong>${esc(rule)}</strong>${esc(why)}</li>`
 <section class="block" id="gallery" aria-labelledby="gallery-h">
 <h2 id="gallery-h">Gallery</h2>
 <p class="intro">Every chart here is a JSON spec rendered by chart-taste, most of them on real data from Our World in Data. A script checked each headline against the numbers before it was written. Open a spec to copy it, or edit it in the playground.</p>
-<div class="filters" role="group" aria-label="Show charts by job">
-<button type="button" data-filter="all" aria-pressed="true">All<span class="n">${items.length}</span></button>
-${JOBS.filter(([job]) => count(job)).map(([job, label]) => `<button type="button" data-filter="${job}" aria-pressed="false">${esc(label)}<span class="n">${count(job)}</span></button>`).join('\n')}
+<div class="filters" role="group" aria-label="Show charts by job" data-js>
+${[['all', 'All', items.length], ...JOBS.filter(([job]) => count(job)).map(([job, label]) => [job, label, count(job)])].map(([job, label, n], i) => `<button type="button" data-filter="${job}" data-label="${esc(label)}" aria-label="${esc(label)}, ${n} charts" aria-pressed="${i === 0}">${esc(label)}<span class="n" aria-hidden="true">${n}</span></button>`).join('\n')}
 </div>
+<p class="vh" role="status" id="filter-status"></p>
 <div class="grid" id="grid">
 ${items.map(figure).join('\n')}
 </div>

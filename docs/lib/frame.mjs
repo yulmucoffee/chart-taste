@@ -21,12 +21,17 @@ export function balancedWrap(text, maxWidth, size, weight, maxLines) {
 }
 
 // Lay out the header and footer for a given width. Returns sizes so the caller can decide the
-// plot height, then `draw(plot)` to emit SVG.
-export function layoutFrame({ spec, theme, ts, width, legend }) {
+// plot height, then `draw(totalHeight)` to emit SVG. Text cut to fit is reported through `warn`.
+export function layoutFrame({ spec, theme, ts, width, legend, warn }) {
   const pad = ts.pad;
   const inner = width - pad * 2;
   const header = [];
   let y = pad;
+  const cutShort = (what, text, maxWidth, size, weight, maxLines) => {
+    if (warn && wrap(text, maxWidth, size, weight).length > maxLines) {
+      warn('CT203', `The ${what} was cut short to fit in ${maxLines} lines. Shorten it or use a wider size.`);
+    }
+  };
 
   const kicker = spec.kicker ? String(spec.kicker).toUpperCase() : null;
   if (kicker) {
@@ -34,14 +39,16 @@ export function layoutFrame({ spec, theme, ts, width, legend }) {
     header.push({ kind: 'kicker', y, text: kicker });
     y += ts.kicker * 0.75;
   }
-  const titleLines = spec.title ? balancedWrap(spec.title, inner, ts.title, 700, 3) : [];
+  const titleLines = spec.title ? balancedWrap(String(spec.title), inner, ts.title, 700, 3) : [];
+  if (spec.title) cutShort('title', String(spec.title), inner, ts.title, 700, 3);
   const titleLH = ts.title * 1.18;
   if (titleLines.length) {
     y += ts.title * 0.92;
     header.push({ kind: 'title', y, lines: titleLines, lh: titleLH });
     y += titleLH * (titleLines.length - 1) + ts.title * 0.3;
   }
-  const subLines = spec.subtitle ? wrap(spec.subtitle, inner, ts.subtitle, 400, 4) : [];
+  const subLines = spec.subtitle ? wrap(String(spec.subtitle), inner, ts.subtitle, 400, 4) : [];
+  if (spec.subtitle) cutShort('subtitle', String(spec.subtitle), inner, ts.subtitle, 400, 4);
   const subLH = ts.subtitle * 1.36;
   if (subLines.length) {
     y += (titleLines.length ? 6 * ts.s : 0) + ts.subtitle * 0.95;
@@ -87,21 +94,22 @@ export function layoutFrame({ spec, theme, ts, width, legend }) {
   const lang = String(spec.locale || 'en').slice(0, 2).toLowerCase();
   const words = { ko: ['출처: ', '주: '], ja: ['出典: ', '注: '], zh: ['来源：', '注：'], de: ['Quelle: ', 'Hinweis: '], fr: ['Source : ', 'Note : '], es: ['Fuente: ', 'Nota: '] }[lang] ?? ['Source: ', 'Note: '];
   if (spec.source) footParts.push((/^(source|sources|data|출처|자료|出典|来源|quelle|fuente)\s*[:：]/i.test(spec.source) ? '' : words[0]) + spec.source);
-  const notes = Array.isArray(spec.notes) ? spec.notes : spec.notes ? [spec.notes] : spec.note ? [spec.note] : [];
+  const notes = (Array.isArray(spec.notes) ? spec.notes : spec.notes ? [spec.notes] : spec.note ? [spec.note] : []).map(String);
   for (const n of notes) footParts.push((/^(note|notes|주|참고|注|hinweis|nota)\s*[:：]/i.test(n) ? '' : words[1]) + n);
   const credit = spec.credit ? String(spec.credit) : null;
   const creditW = credit ? measure(credit, ts.small, 600) + 16 * ts.s : 0;
   const footLines = [];
   footParts.forEach((p, i) => {
-    const lines = wrap(p, inner - (i === 0 ? creditW : 0), ts.small, 400, 3);
-    footLines.push(...lines);
+    const maxWidth = inner - (i === 0 ? creditW : 0);
+    footLines.push(...wrap(p, maxWidth, ts.small, 400, 3));
+    cutShort(i === 0 && spec.source ? 'source line' : 'note', p, maxWidth, ts.small, 400, 3);
   });
   const footLH = ts.small * 1.42;
   const footerHeight = footLines.length || credit ? 16 * ts.s + Math.max(1, footLines.length) * footLH + pad * 0.6 : pad;
 
   return {
     pad, inner, headerHeight, footerHeight,
-    draw(plot, totalHeight) {
+    draw(totalHeight) {
       const out = [];
       for (const h of header) {
         if (h.kind === 'kicker') out.push(text(pad, h.y, h.text, { fill: theme.accent, fontSize: ts.kicker, fontWeight: 700, letterSpacing: 0.9 * ts.s, class: 'ct-kicker' }));
@@ -148,13 +156,12 @@ export function layoutFrame({ spec, theme, ts, width, legend }) {
       const fy0 = totalHeight - this.footerHeight + 16 * ts.s + ts.small * 0.9;
       if (footLines.length) out.push(textLines(pad, fy0, footLines, footLH, { fill: theme.ink3, fontSize: ts.small, class: 'ct-source' }));
       if (credit) out.push(text(width - pad, fy0, credit, { fill: theme.ink3, fontSize: ts.small, fontWeight: 600, textAnchor: 'end', class: 'ct-credit' }));
-      void plot;
       return g({ class: 'ct-frame' }, out);
     },
   };
 }
 
-export function svgDocument({ width, height, theme, ts, body, title, desc, id }) {
+export function svgDocument({ width, height, theme, body, title, desc, id }) {
   const bg = theme.transparent ? '' : rect(0, 0, width, height, { fill: theme.bg });
   const css = `.ct text{font-family:${theme.fonts.sans};font-kerning:normal}.ct .ct-num{font-variant-numeric:tabular-nums}.ct .ct-title{font-family:${theme.fonts.title}}`;
   return el('svg', {
@@ -174,5 +181,4 @@ export function svgDocument({ width, height, theme, ts, body, title, desc, id })
     bg,
     body,
   ]);
-  void ts;
 }

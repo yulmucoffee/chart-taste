@@ -1,5 +1,6 @@
 // Data inspection for agents: column types and ranges, the shape of the data, and chart
 // suggestions with starter specs. `chart-taste inspect data.csv` prints this.
+import { extent } from './data.mjs';
 
 const fmtNum = (v) => {
   const a = Math.abs(v);
@@ -16,7 +17,7 @@ function leaders(rows, time, series, y) {
     const cur = last.get(k);
     if (!cur || t > cur.t) last.set(k, { t, v });
   }
-  const maxT = Math.max(...[...last.values()].map((d) => d.t));
+  const [, maxT] = extent([...last.values()].map((d) => d.t));
   return [...last.entries()].filter(([, d]) => d.t === maxT).sort((a, b) => b[1].v - a[1].v).map(([k]) => k);
 }
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -27,14 +28,14 @@ export function describeColumns({ rows, columns }) {
     const missing = rows.length - vals.length;
     const d = { name: c.name, type: c.year ? 'year' : c.type, distinct: new Set(vals.map(String)).size, missing };
     if (c.type === 'number') {
-      d.min = Math.min(...vals);
-      d.max = Math.max(...vals);
+      [d.min, d.max] = extent(vals);
       if (c.percent) d.percent = true;
       if (c.currency) d.currency = c.currency;
       if (!c.year && d.min >= 0 && d.max <= 100 && /share|pct|percent|rate|%/i.test(c.name)) d.percentLike = true;
     } else if (c.type === 'date') {
-      d.min = iso(Math.min(...vals));
-      d.max = iso(Math.max(...vals));
+      const [lo, hi] = extent(vals);
+      d.min = iso(lo);
+      d.max = iso(hi);
       const sorted = [...new Set(vals)].sort((a, b) => a - b);
       const gaps = sorted.slice(1).map((t, i) => t - sorted[i]).sort((a, b) => a - b);
       const med = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
@@ -141,9 +142,7 @@ export function starterSpec(result, dataRef) {
 export function withYearRanges(result, data) {
   for (const c of result.columns) {
     if (c.type !== 'year') continue;
-    const vals = data.rows.map((r) => r[c.name]).filter(Number.isFinite);
-    c.min = Math.min(...vals);
-    c.max = Math.max(...vals);
+    [c.min, c.max] = extent(data.rows.map((r) => r[c.name]));
   }
   return result;
 }

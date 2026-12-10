@@ -3,7 +3,7 @@
 import { g, circle, text, line } from '../svg.mjs';
 import { measure, wrap } from '../text.mjs';
 import { linear, niceDomain, logScale, niceLogDomain } from '../scales.mjs';
-import { axisSpec, assignColors, formatter, standardLayout, tip, highlightSet } from '../chartkit.mjs';
+import { axisSpec, assignColors, formatter, standardLayout, tip, highlightSet, extent, orderBy, checkLogAxis } from '../chartkit.mjs';
 import { continuousXTicks, drawContinuousAxisX, unitOnMax } from '../axes.mjs';
 import { placePointLabels, dodge } from '../labels.mjs';
 import { drawAnnotations } from '../annotate.mjs';
@@ -43,6 +43,8 @@ export function swarm(xs, r, { side = 'both', pad = 0.6 } = {}) {
   return ys;
 }
 
+const MAX_SWARM = 10000;
+
 export function renderSwarm(ctx, kind = 'beeswarm') {
   const { spec, theme, ts } = ctx;
   const { rows, columns } = ctx.data;
@@ -61,14 +63,17 @@ export function renderSwarm(ctx, kind = 'beeswarm') {
     label: labelField != null && r[labelField] != null ? String(r[labelField]) : null, row: r,
   }));
   if (!pts.length) throw new SpecError(`No numeric values in "${xField}".`);
+  // A beeswarm places every point apart from the others; past this many it is a solid band, and
+  // placing them takes seconds.
+  if (kind === 'beeswarm' && pts.length > MAX_SWARM) {
+    throw new SpecError(`A beeswarm shows each value as its own dot, and ${pts.length.toLocaleString('en-US')} values are too many to tell apart.`,
+      `Use "type": "histogram" for the shape of this many values, or "strip". A beeswarm takes up to ${MAX_SWARM.toLocaleString('en-US')}.`);
+  }
   let groups = [...new Set(pts.map((p) => p.group))];
   if (spec.sort === 'median' || spec.sort === 'desc' || spec.sort === 'asc') {
     const med = new Map(groups.map((gname) => [gname, quantile(pts.filter((p) => p.group === gname).map((p) => p.x).sort((a, b) => a - b), 0.5)]));
     groups.sort((a, b) => (spec.sort === 'asc' ? med.get(a) - med.get(b) : med.get(b) - med.get(a)));
-  } else if (Array.isArray(spec.sort)) {
-    const order = spec.sort.map(String);
-    groups.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
-  }
+  } else if (Array.isArray(spec.sort)) orderBy(groups, spec.sort);
 
   // colors: highlight by point label or group; or color groups; else one hue
   const anyHl = pts.some((p) => hl.has(p.label) || hl.has(p.group) || (p.cgroup && hl.has(p.cgroup)));
@@ -87,13 +92,14 @@ export function renderSwarm(ctx, kind = 'beeswarm') {
   if (hl.size && !anyHl) ctx.warn('CT105', `highlight ${JSON.stringify([...hl])} matched no point label${labelField ? ` (field "${labelField}")` : ''} or group.`);
 
   const xLog = xs.log || xs.scale === 'log';
-  const vals = pts.map((p) => p.x);
-  let xDom = xLog ? niceLogDomain(Math.min(...vals), Math.max(...vals)) : niceDomain(xs.zero ? Math.min(0, ...vals) : Math.min(...vals), Math.max(...vals), 5);
+  const [vMin, vMax] = extent(pts.map((p) => p.x));
+  if (xLog) checkLogAxis([vMin], xs, 'x');
+  let xDom = xLog ? niceLogDomain(vMin, vMax) : niceDomain(xs.zero ? Math.min(0, vMin) : vMin, vMax, 5);
   if (xs.min != null) xDom[0] = xs.min;
   if (xs.max != null) xDom[1] = xs.max;
   const xValFmt = formatter(ctx, xs, xField, { kind: 'value' });
 
-  const labelW = groupField ? Math.min((ctx.size.width - 2 * ts.pad) * 0.3, Math.max(...groups.map((gname) => Math.max(...wrap(gname, 150 * ts.s, ts.label, 600, 2).map((l) => measure(l, ts.label, 600)))))) + 12 * ts.s : 0;
+  const labelW = groupField ? Math.min((ctx.size.width - 2 * ts.pad) * 0.3, extent(groups.map((gname) => Math.max(...wrap(gname, 150 * ts.s, ts.label, 600, 2).map((l) => measure(l, ts.label, 600)))))[1]) + 12 * ts.s : 0;
   const legend = cmap && cgroups.length > 1 && spec.legend !== false ? { items: cgroups.filter((c) => cmap.get(c).role !== 'context').map((c) => ({ label: c, color: cmap.get(c).color })), swatch: 'dot' } : null;
   const innerW = ctx.size.width - 2 * ts.pad - labelW - 8 * ts.s;
   const xScale0 = xLog ? logScale(xDom, [0, innerW]) : linear(xDom, [0, innerW]);
@@ -114,15 +120,20 @@ export function renderSwarm(ctx, kind = 'beeswarm') {
       }
       const off = swarm(list.map((p) => xScale0(p.x)), r, { side });
       offsets.set(gname, off);
-      const ext = side === 'up' ? Math.max(...off) + r : 2 * Math.max(...off.map(Math.abs)) + 2 * r;
+      const ext = side === 'up' ? extent(off)[1] + r : 2 * extent(off.map(Math.abs))[1] + 2 * r;
       worst = Math.max(worst, ext);
     }
-    if (kind === 'strip' || worst <= maxRowH || r <= 1.6 * ts.s || spec.radius) break;
+    if (kind === 'strip' || worst <= maxRowH || r <= 1.6 * ts.s || spec.radius) {
+      if (kind !== 'strip' && !spec.radius && worst > maxRowH * 1.5) {
+        ctx.warn('CT122', `The swarm is too crowded to fit its row even with the smallest dots (${pts.length.toLocaleString('en-US')} values). A histogram shows the shape better.`);
+      }
+      break;
+    }
     r = Math.max(1.6 * ts.s, r * Math.sqrt(maxRowH / worst) * 0.98);
   }
   const rowH = new Map();
   for (const [gname, off] of offsets) {
-    const ext = kind === 'strip' ? 2 * r + 14 * ts.s : side === 'up' ? Math.max(0, ...off) + r * 2 : 2 * Math.max(0, ...off.map(Math.abs)) + 2 * r;
+    const ext = kind === 'strip' ? 2 * r + 14 * ts.s : side === 'up' ? Math.max(0, extent(off)[1]) + r * 2 : 2 * Math.max(0, extent(off.map(Math.abs))[1]) + 2 * r;
     rowH.set(gname, Math.max(ext + 14 * ts.s, groupField ? ts.label * 2.6 : 60 * ts.s));
   }
   const needLabels = !!(labelField && anyHl);
@@ -208,7 +219,7 @@ export function renderSwarm(ctx, kind = 'beeswarm') {
   if (lanes) {
     const list = all.filter((p) => p.role === 'highlight' && p.label && hl.has(p.label)).sort((a, b) => a.px - b.px);
     const cy = centers.get(groups[0]);
-    const ext = Math.max(...all.map((p) => Math.abs(p.py - cy))) + r;
+    const ext = extent(all.map((p) => Math.abs(p.py - cy)))[1] + r;
     const fs = ts.label * 0.95;
     const texts = [];
     const ups = [], downs = [];
@@ -220,7 +231,7 @@ export function renderSwarm(ctx, kind = 'beeswarm') {
       L2.forEach((p, i) => {
         const half = items[i].h / 2 + r;
         const near = all.filter((q) => Math.abs(q.px - pos[i]) <= half || Math.abs(q.px - p.px) <= r * 2);
-        const local = Math.max(r, ...near.map((q) => (lane === 'up' ? cy - q.py : q.py - cy) + q.r));
+        const local = Math.max(r, extent(near.map((q) => (lane === 'up' ? cy - q.py : q.py - cy) + q.r))[1]);
         const ly = lane === 'up' ? cy - Math.min(ext, local) - 14 * ts.s : cy + Math.min(ext, local) + 14 * ts.s + fs * 0.8;
         const y1 = lane === 'up' ? p.py - p.r - 1 : p.py + p.r + 1;
         const y2 = lane === 'up' ? ly + 4 * ts.s : ly - fs * 0.95;

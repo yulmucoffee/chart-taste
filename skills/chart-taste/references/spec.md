@@ -61,6 +61,11 @@ Column types are inferred:
 (`{ "year", "source", "twh" }`) or a wide one with `"y": ["Solar", "Wind"]`. Both work for
 `line`, `area`, `column`, `bar`.
 
+**Repeated rows.** Rows that repeat a category (and series) are added up in `column`, `bar`,
+`pyramid`, `heatmap`, `calendar`, the part-to-whole charts and `treemap`. `dot`, `lollipop`,
+`dumbbell`, `range`, `slope` and `bump` show one value per mark: they keep one row and warn
+(CT106).
+
 Field names are matched forgivingly (case, spaces, `_`, `-`). An unknown field is an error
 that lists the available columns.
 
@@ -105,6 +110,7 @@ Negative numbers use a true minus sign (−12).
   colors **in the order listed**; everything else turns gray. With nothing highlighted, a
   single series is blue and several series take palette colors in order.
 - Keep highlights to 1–3. The title should be about the highlighted item.
+- A `highlight` that matches nothing is reported (CT105) with the names it could match.
 - `colors` pins a color to a name. Values may be hex (`"#0a7cff"`) or a palette slot:
   `blue`, `vermilion`, `teal`, `saffron`, `magenta`, `green`, `violet`, `red`, `accent`,
   `gray`/`context`.
@@ -147,8 +153,9 @@ Annotations work on `line`, `area`, `column`, `bar`, `dot`/`lollipop`/`dumbbell`
 | `dark` | Designed dark theme (#121417) with its own palette, not an inversion. |
 
 Customize with an object: `{ "base": "white", "accent": "#0a7cff", "font": "IBM Plex Sans",
-"titleFont": "serif", "background": "transparent", "palette": ["#…", …] }`. A custom palette
-is not checked automatically: run `chart-taste palette "#…,#…"` on it.
+"titleFont": "serif", "background": "transparent", "palette": ["#…", …] }`. Colors are hex
+(`"#0a7cff"`), `rgb(…)` or a basic CSS name; fonts are a comma-separated list of names. A custom
+palette is not checked automatically: run `chart-taste palette "#…,#…"` on it.
 
 HTML output (`-o chart.html`) contains the light and dark versions and follows the
 reader's system setting.
@@ -166,7 +173,9 @@ reader's system setting.
 | `portrait` | 640 × 800 | Portrait feeds (4:5), smaller type than `social`. |
 | `slide` | 1280 × 720 | Presentations. |
 
-Text scales with width (`size` 1280 has larger type than 680). PNGs are written at 2× by default.
+A custom size is `{ "width": 720, "height": 480 }`: width 200 to 4096 px, height 120 to 4096 px or
+left out. Text scales with width (`size` 1280 has larger type than 680). PNGs are written at 2× by
+default.
 
 At a fixed height the chart is fitted to the frame. KPI tiles take the arrangement that gives
 the biggest numbers. A table too long for the frame shows the rows that fit and a "+N more
@@ -210,12 +219,15 @@ Change over time. Lines end in direct labels; with `highlight`, other lines turn
 ### area
 
 A total over time, or its composition: `"stack": true` stacks series, `"stack": "normalize"`
-shows shares of 100%. Same options as `line`.
+shows shares of 100%. Same options as `line`. Stacked areas need values of zero or more (use
+a stacked `column` for negative values). A missing value breaks the area, as it breaks a line.
 
 ### column
 
 Vertical bars: values per period, or up to ~12 categories. Values print on the bars
 (`"labels": false` to hide). `series` + `"stack": true` stacks; without `stack`, groups.
+Negative values stack below zero, and the label on a stack is its net total. `"normalize"`
+needs values of zero or more. Dates and years are drawn in time order.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -246,7 +258,7 @@ top) unless the data has an order; long labels wrap.
 | `x` | numeric | Value field (`y` holds the categories). Swapping x/y is detected. |
 | `y` | string | Category field. |
 | `series`, `stack` | — | Grouped or stacked bars, like `column`. |
-| `sort` | `"desc"` | `"asc"`, `"none"`, or an explicit order. |
+| `sort` | `"desc"` | `"asc"`, `"none"`, or an explicit order. Dates and years keep time order. |
 | `limit` | — | Top N after sorting. |
 | `labels` | values at bar ends | `"inside"`, `false`. |
 | `barHeight` | 20 | Bar thickness in px. |
@@ -379,7 +391,7 @@ The distribution of one numeric field, binned at round edges.
 | Option | Meaning |
 |---|---|
 | `x` | The numeric field. |
-| `bins` / `binWidth` | About how many bins, or the exact width. |
+| `bins` / `binWidth` | About how many bins, or the exact width (above zero). At most 200 bins. |
 | `normalize` | `true`: y in % of all values. |
 | `mean`, `median` | `true` draws a labeled rule. |
 | `highlight` | A range `[low, high]` to color (`null` = open end). |
@@ -388,6 +400,8 @@ The distribution of one numeric field, binned at round edges.
 
 Every item as a dot along one axis, optionally in rows by group. A beeswarm never overlaps
 dots; a strip keeps them on one line. Good when individual items matter (countries, players).
+A beeswarm takes up to 10,000 values; past that, or when the dots no longer fit (CT122), use a
+histogram.
 
 | Option | Meaning |
 |---|---|
@@ -429,7 +443,7 @@ Small parts fold into "Other" past `maxParts` (6).
 | `center` | `{ "value": "17%", "label": "wind and solar" }` or `false`. |
 | `maxParts`, `otherLabel` | Folding. |
 | `show` | `"percent"` (default), `"value"`, `"both"`. |
-| `labels` | `"auto"`, `"legend"`. |
+| `labels` | `"auto"`, `"legend"`, `false`. `"auto"` uses a legend when the labels don't fit beside the ring. |
 
 ### waffle
 
@@ -529,6 +543,7 @@ line panels every other series sits behind in gray, so each panel reads against 
 ```
 
 `facet` keys: `field`, `columns`, `sort` (`"desc"` by last value), `limit`, `height` (per panel).
+Each panel draws one series: `y` names one field, and `series` can't be combined with `facet`.
 
 ## Warnings
 
@@ -544,7 +559,13 @@ line panels every other series sits behind in gray, so each panel reads against 
 | CT006 | error | Dual axis requested. Not supported, on purpose. |
 | CT007 | warn | A placeholder ("TODO") is still in the text. |
 | CT102 | warn | More colored series than the palette can keep apart. |
-| CT1xx | warn/note | Layout: labels dropped, parts folded into "Other", axis not at zero… |
+| CT105 | warn | `highlight` matched nothing. |
+| CT106 | warn | Several rows give a value for a mark that can show one; one row is used. |
+| CT1xx | warn/note | Layout: labels dropped or shortened, parts folded into "Other", axis not at zero… |
+| CT180 | warn | An annotation was left out: it is outside the axes, or its `type` is unknown. |
+| CT181 | warn | Two annotations overlap. Move one with `dx` and `dy`. |
+| CT2xx | warn | The chart does not fit its size: cramped plot, panels, cells or tiles; table rows left out. |
+| CT203 | warn | The title, subtitle or a footer line was cut short with "…". |
 | CT301 | warn | `percent` format on values that are already percentages. |
 | CT304 | note | More than 25 categories. |
 | CT305 | note | More than 5 lines and nothing highlighted. |

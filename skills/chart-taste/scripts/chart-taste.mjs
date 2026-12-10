@@ -164,14 +164,21 @@ function readSpec(file) {
 function applyOverrides(spec, opts) {
   const s = { ...spec };
   if (opts.theme) s.theme = opts.theme;
+  const pixels = (v, name, min) => {
+    const n = Number(v);
+    if (!(Number.isFinite(n) && n >= min && n <= 4096)) throw new UsageError(`${name} must be a number of pixels from ${min} to 4096, got "${v}".`);
+    return n;
+  };
   if (opts.size) {
     const m = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(opts.size);
-    s.size = m ? { width: +m[1], height: +m[2] } : opts.size;
+    if (!m && !Object.hasOwn(SIZES, opts.size.toLowerCase())) throw new UsageError(`Unknown --size "${opts.size}". Use one of: ${Object.keys(SIZES).join(', ')}, or WIDTHxHEIGHT like 800x450.`);
+    s.size = m ? { width: pixels(m[1], 'The --size width', 200), height: pixels(m[2], 'The --size height', 120) } : opts.size;
     delete s.width;
     delete s.height;
   }
   if (opts.width || opts.height) {
-    for (const k of ['width', 'height']) if (opts[k] && !(Number(opts[k]) > 0)) throw new UsageError(`--${k} must be a number of pixels.`);
+    if (opts.width) pixels(opts.width, '--width', 200);
+    if (opts.height) pixels(opts.height, '--height', 120);
     const base = typeof s.size === 'object' && s.size ? s.size : typeof s.size === 'string' ? { preset: s.size } : {};
     s.size = { ...base, ...(opts.width ? { width: +opts.width } : {}), ...(opts.height ? { height: +opts.height } : {}) };
   }
@@ -223,6 +230,7 @@ async function cmdRender(argv) {
   if (opts.json && pos.some(toStdout)) throw new UsageError('--json prints a summary to stdout, where the chart is going. Write the chart to a file with -o.');
   const scale = opts.scale ? Number(opts.scale) : 2;
   if (!(scale > 0 && scale <= 8)) throw new UsageError('--scale must be a number between 0 and 8.');
+  applyOverrides({}, opts); // a bad --size, --width or --height is a usage error, before any spec is read
   const outFor = (file) => {
     if (toStdout(file)) return null;
     if (opts.out && !outIsDir) return opts.out;
@@ -250,14 +258,13 @@ async function cmdRender(argv) {
       const ropts = { readFile: readFileForSpec, baseDir };
       let res, written = '';
       if (format === 'html') {
-        const themeAuto = !spec.theme || spec.theme === 'auto';
-        const r = renderHTML(themeAuto ? { ...spec, theme: 'paper' } : spec, { ...ropts, dark: opts.dark !== false, name, lang: opts.lang });
+        const r = renderHTML(spec, { ...ropts, dark: opts.dark !== false, name, lang: opts.lang });
         res = r;
         if (!outFile) process.stdout.write(r.html);
         else fs.writeFileSync(outFile, r.html);
         written = `${r.width}×${r.height}${opts.dark !== false && darkVariant(spec) ? ', light + dark' : ''}`;
       } else {
-        const r = render(spec.theme === 'auto' ? { ...spec, theme: 'paper' } : spec, ropts);
+        const r = render(spec, ropts); // "auto" renders as paper; HTML output adds the dark version
         res = r;
         if (format === 'svg') {
           if (!outFile) process.stdout.write(r.svg + '\n');
@@ -476,9 +483,8 @@ async function cmdGallery(argv) {
         continue;
       }
       const ropts = { readFile: readFileForSpec, baseDir };
-      const lightSpec = !spec.theme || spec.theme === 'auto' ? { ...spec, theme: 'paper' } : spec;
-      const light = render(lightSpec, ropts);
-      const dspec = opts.dark !== false ? darkVariant(lightSpec) : null;
+      const light = render(spec, ropts);
+      const dspec = opts.dark !== false ? darkVariant(spec) : null;
       const dark = dspec ? render(dspec, ropts) : null;
       items.push({ name: path.basename(file).replace(SPEC_EXT, ''), type: light.meta.type, light, dark, spec: raw });
       const noisy = light.warnings.filter((w) => w.level !== 'info');

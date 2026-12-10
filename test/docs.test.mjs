@@ -14,9 +14,13 @@ const docs = [
   'README.ko.md',
 ].filter((f) => fs.existsSync(path.join(root, f)));
 
+// These always have examples; finding none means the pattern below stopped matching them.
+const mustHave = ['skills/chart-taste/SKILL.md', 'skills/chart-taste/references/spec.md', 'README.md', 'README.ko.md'];
+
 for (const file of docs) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
-  const blocks = [...text.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const blocks = [...text.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
+  if (mustHave.includes(file)) test(`${file} has spec examples`, () => assert.ok(blocks.length > 0));
   blocks.forEach((src, i) => {
     test(`${file} example ${i + 1} renders`, () => {
       const spec = JSON.parse(src);

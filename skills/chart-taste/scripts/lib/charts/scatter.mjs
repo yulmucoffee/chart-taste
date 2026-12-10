@@ -3,7 +3,7 @@
 import { g, circle, text, line, rect } from '../svg.mjs';
 import { measure } from '../text.mjs';
 import { linear, logScale, niceDomain, niceLogDomain, sqrtScale, timeScale } from '../scales.mjs';
-import { axisSpec, assignColors, highlightSet, formatter, standardLayout, tip } from '../chartkit.mjs';
+import { axisSpec, assignColors, highlightSet, formatter, standardLayout, tip, extent, specTime, checkLogAxis, warnUnmatchedHighlight } from '../chartkit.mjs';
 import { yTickLabels, yAxisWidth, drawYAxis, continuousXTicks, drawContinuousAxisX, xAxisHeight, unitOnMax } from '../axes.mjs';
 import { placePointLabels, nearestOnBox } from '../labels.mjs';
 import { drawAnnotations } from '../annotate.mjs';
@@ -35,6 +35,7 @@ export function renderScatter(ctx) {
   const colors = groupField ? assignColors(groups, ctx, { quiet: true }) : null;
   if (groups.length > 4 && !hl.size) ctx.warn('CT120', `${groups.length} color groups in a scatter plot. Any two dots can sit side by side, so more than 3-4 colors become hard to tell apart; highlight one group or facet.`);
   const anyHl = pts.some((p) => hl.has(p.label) || (p.group && hl.has(p.group)));
+  if (!anyHl) warnUnmatchedHighlight(ctx, [...groups, ...pts.map((p) => p.label).filter(Boolean)]);
   for (const p of pts) {
     const isHl = hl.has(p.label) || (p.group != null && hl.has(p.group));
     p.role = anyHl ? (isHl ? 'highlight' : 'context') : 'normal';
@@ -47,13 +48,14 @@ export function renderScatter(ctx) {
 
   // scales
   const xLog = xs.log || xs.scale === 'log', yLog = ys.log || ys.scale === 'log';
-  const ext = (vals) => [Math.min(...vals), Math.max(...vals)];
-  let [x0, x1] = ext(pts.map((p) => p.x));
-  let [y0, y1] = ext(pts.map((p) => p.y));
+  if (xLog) checkLogAxis(pts.map((p) => p.x), xs, 'x');
+  if (yLog) checkLogAxis(pts.map((p) => p.y), ys, 'y');
+  const [x0, x1] = extent(pts.map((p) => p.x));
+  const [y0, y1] = extent(pts.map((p) => p.y));
   const xDom = xLog ? niceLogDomain(x0, x1) : isTime ? [x0, x1] : niceDomain(xs.zero ? Math.min(0, x0) : x0, x1, 5);
   const yDom = yLog ? niceLogDomain(y0, y1) : niceDomain(ys.zero ? Math.min(0, y0) : y0, y1, 5);
-  if (xs.min != null) xDom[0] = xs.min;
-  if (xs.max != null) xDom[1] = xs.max;
+  if (xs.min != null) xDom[0] = isTime ? specTime(xs.min, 'x.min') : xs.min;
+  if (xs.max != null) xDom[1] = isTime ? specTime(xs.max, 'x.max') : xs.max;
   if (ys.min != null) yDom[0] = ys.min;
   if (ys.max != null) yDom[1] = ys.max;
   const yTmp = yLog ? logScale(yDom, [1, 0]) : linear(yDom, [1, 0]);
@@ -77,7 +79,7 @@ export function renderScatter(ctx) {
   const yScale = yLog ? logScale(yDom, [plot.y + plot.h, plot.y]) : linear(yDom, [plot.y + plot.h, plot.y]);
   const rMax = (spec.maxRadius ?? (sizeField ? 26 : 5)) * ts.s;
   const sizes = sizeField ? pts.map((p) => p.size).filter(Number.isFinite) : [];
-  const rScale = sizeField ? sqrtScale([0, Math.max(...sizes, 1)], [0, rMax]) : null;
+  const rScale = sizeField ? sqrtScale([0, Math.max(extent(sizes)[1], 1)], [0, rMax]) : null;
   for (const p of pts) {
     p.px = xScale(p.x);
     p.py = yScale(p.y);

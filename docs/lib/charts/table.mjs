@@ -3,7 +3,7 @@
 import { g, rect, text, line, path, circle, linePath } from '../svg.mjs';
 import { measure, truncate } from '../text.mjs';
 import { linear } from '../scales.mjs';
-import { formatter, standardLayout, highlightSet, asList, barContextColor } from '../chartkit.mjs';
+import { formatter, standardLayout, highlightSet, asList, barContextColor, extent, warnUnmatchedHighlight } from '../chartkit.mjs';
 import { classedScale } from '../colorscale.mjs';
 import { textOn, mix } from '../color.mjs';
 import { formatDate, datePatterns } from '../format.mjs';
@@ -49,6 +49,7 @@ export function renderTable(ctx) {
   const keyField = spec.key ? resolveField(spec.key, columns, 'key') : cols.find((c) => !c.numeric)?.field ?? cols[0].field;
   const hl = highlightSet(spec);
   const anyHl = rows.some((r) => hl.has(String(r[keyField])));
+  if (!anyHl) warnUnmatchedHighlight(ctx, rows.map((r) => r[keyField]));
   const rank = spec.rank ? { field: '__rank', label: typeof spec.rank === 'string' ? spec.rank : '#', align: 'right', numeric: false, fmt: (v) => String(v), info: {} } : null;
   if (rank) cols = [rank, ...cols];
   rows.forEach((r, i) => (r.__rank = i + 1));
@@ -57,7 +58,7 @@ export function renderTable(ctx) {
   for (const c of cols) {
     if (c.bar && c.numeric) {
       const vals = rows.map((r) => r[c.field]).filter(Number.isFinite);
-      c.max = Math.max(...vals.map(Math.abs), 1e-9);
+      c.max = Math.max(extent(vals.map(Math.abs))[1], 1e-9);
       c.signed = vals.some((v) => v < 0) && vals.some((v) => v > 0);
     }
     if (c.heat && c.numeric) c.cs = classedScale(rows.map((r) => r[c.field]), { theme, classes: c.classes ?? 5, diverging: c.diverging, midpoint: c.midpoint ?? 0 });
@@ -68,7 +69,7 @@ export function renderTable(ctx) {
   for (const c of cols) {
     const head = measure(String(c.label), ts.small, 600);
     const cells = rows.map((r) => measure(c.spark ? '' : c.fmt(r[c.field]), fsz, hl.has(String(r[keyField])) ? 700 : 400, { tabular: c.numeric }));
-    c.textW = Math.max(...cells, 0);
+    c.textW = Math.max(extent(cells)[1], 0);
     c.headW = head + padX * 2;
     c.w = Math.max(head, c.textW) + padX * 2;
     if (c.bar) {
@@ -157,7 +158,7 @@ export function renderTable(ctx) {
         const sv = sparkOf(raw ? raw[r.__i]?.[c.field] : v) ?? sparkOf(v);
         if (sv && sv.length > 1) {
           const sx = linear([0, sv.length - 1], [cx + padX, cx + c.w - padX - 3 * ts.s]);
-          const lo = Math.min(...sv), hi = Math.max(...sv);
+          const [lo, hi] = extent(sv);
           const sy = linear([lo, hi === lo ? lo + 1 : hi], [cy + rowH * 0.28, cy - rowH * 0.28]);
           const pts = sv.map((vv, k) => [sx(k), sy(vv)]);
           const color = isHl ? theme.accent : theme.ink2;

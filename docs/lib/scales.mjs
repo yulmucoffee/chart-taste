@@ -1,4 +1,5 @@
 // Scales and tick generation: linear, log, sqrt, time (UTC), band, point.
+import { SpecError } from './data.mjs';
 
 const E10 = Math.sqrt(50), E5 = Math.sqrt(10), E2 = Math.sqrt(2);
 
@@ -96,7 +97,7 @@ export function sqrtScale(domain, range) {
 
 export function logScale(domain, range) {
   let [d0, d1] = domain;
-  if (d0 <= 0 || d1 <= 0) throw new Error('Log scale needs strictly positive values. Remove zeros/negatives or use a linear scale.');
+  if (!(d0 > 0 && d1 > 0)) throw new SpecError('A log scale needs values above zero.', 'Remove zeros and negative values, or use a linear scale.');
   const [r0, r1] = range;
   const l0 = Math.log10(d0), l1 = Math.log10(d1);
   const s = (v) => r0 + ((Math.log10(Math.max(v, 1e-300)) - l0) / (l1 - l0 || 1)) * (r1 - r0);

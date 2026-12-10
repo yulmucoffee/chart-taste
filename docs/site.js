@@ -1,7 +1,9 @@
-// The project site's behavior. The page works without it (every chart is inline SVG); with it,
-// the playground renders specs in the browser with the same renderer the CLI uses, and gallery
-// charts are redrawn at the width they are shown at, so their text stays readable on phones.
+// The project site's behavior. The page works without it (every chart is inline SVG, and the
+// controls that need a script are hidden); with it, the playground renders specs in the browser
+// with the same renderer the CLI uses, and gallery charts are redrawn at the width they are shown
+// at, so their text stays readable on phones.
 import { render, darkVariant } from './lib/index.mjs';
+import { attachTooltips } from './lib/tooltip.mjs';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -25,19 +27,20 @@ function specText(spec) {
   return `{\n${lines.join('\n')}\n}`;
 }
 
-// The gallery and the playground render light specs; dark mode uses each spec's dark version.
-const lightOf = (spec) => (!spec.theme || spec.theme === 'auto' ? { ...spec, theme: 'paper' } : spec);
 const hasSize = (spec) => spec.size != null || spec.width != null || spec.height != null;
 
+// "Copied" for a moment, then the button's own label again, also after quick repeated clicks.
+const copyTimers = new WeakMap();
 async function copyText(text, button) {
+  button.dataset.label ??= button.textContent;
+  clearTimeout(copyTimers.get(button));
   try {
     await navigator.clipboard.writeText(text);
-    const was = button.textContent;
     button.textContent = 'Copied';
-    setTimeout(() => { button.textContent = was; }, 1600);
   } catch {
     button.textContent = 'Select and copy';
   }
+  copyTimers.set(button, setTimeout(() => { button.textContent = button.dataset.label; }, 1600));
 }
 
 function download(text, filename, type) {
@@ -78,6 +81,8 @@ const makeover = (() => {
   const steps = $$('.steps [data-step]');
   const live = $('#step-live');
   let timer = null;
+  let io = null;
+  let touched = false; // once the reader picks a step, the page no longer plays on its own
   const show = (i, announce) => {
     frames.forEach((img, k) => {
       const on = k === i;
@@ -90,6 +95,7 @@ const makeover = (() => {
     if (announce) live.textContent = `Step ${i + 1} of ${steps.length}: ${steps[i].textContent}`;
   };
   const stop = () => { clearTimeout(timer); timer = null; };
+  const takeOver = () => { touched = true; io?.disconnect(); stop(); };
   const play = () => {
     stop();
     frames.forEach((img) => { img.loading = 'eager'; });
@@ -103,12 +109,12 @@ const makeover = (() => {
     };
     timer = setTimeout(next, 2300);
   };
-  steps.forEach((b, i) => b.addEventListener('click', () => { stop(); show(i, true); }));
-  $('#replay').addEventListener('click', play);
+  steps.forEach((b, i) => b.addEventListener('click', () => { takeOver(); show(i, true); }));
+  $('#replay').addEventListener('click', () => { takeOver(); play(); });
   // The one moment of motion on the page: the edit plays once when it first comes into view.
   if (!reducedMotion.matches && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); play(); }
+    io = new IntersectionObserver((entries) => {
+      if (!touched && entries.some((e) => e.isIntersecting)) { io.disconnect(); play(); }
     }, { threshold: 0.6 });
     io.observe($('.frames'));
   }
@@ -122,39 +128,54 @@ const playground = (() => {
   const input = $('#pg-spec');
   const out = $('#pg-chart');
   const notes = $('#pg-notes');
+  const svgButton = $('#pg-svg');
   let lastSvg = '';
   let pending = 0;
+  let errorTimer = 0;
+  let shownNotes = null; // what the live region says now, so an unchanged list is not announced again
 
-  const note = (text, cls) => {
-    const li = document.createElement('li');
-    li.textContent = text;
-    if (cls) li.className = cls;
-    return li;
+  const setNotes = (list) => {
+    const key = list.map(([text, cls]) => `${cls}|${text}`).join('\n');
+    if (key === shownNotes) return;
+    shownNotes = key;
+    notes.replaceChildren(...list.map(([text, cls]) => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      if (cls) li.className = cls;
+      return li;
+    }));
+  };
+  const setStale = (stale) => {
+    out.classList.toggle('stale', stale);
+    svgButton.disabled = stale || !lastSvg;
+  };
+  // A half-typed spec is an error for a moment: dim the chart at once, but say why only once the
+  // typing pauses.
+  const fail = (message, typing) => {
+    setStale(true);
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => setNotes([[message, 'error']]), typing ? 900 : 0);
   };
 
-  const draw = () => {
+  const draw = (typing = false) => {
     let spec;
     try {
       spec = JSON.parse(input.value);
     } catch (e) {
-      out.classList.add('stale');
-      notes.replaceChildren(note(`The spec isn't valid JSON: ${e.message}`, 'error'));
-      return;
+      return fail(`The spec isn't valid JSON: ${e.message}`, typing);
     }
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return fail('The spec must be a JSON object, like { "type": "bar", "data": [ ... ] }.', typing);
     try {
       const width = Math.max(320, Math.min(960, Math.round(out.clientWidth || 680)));
-      const sized = spec && typeof spec === 'object' && !hasSize(spec) ? { ...spec, size: { width } } : spec;
-      const light = lightOf(sized);
-      const shown = isDark() ? darkVariant(light) ?? light : light;
-      const res = render(shown, { id: 'pg' });
+      const sized = hasSize(spec) ? spec : { ...spec, size: { width } };
+      const res = render(isDark() ? darkVariant(sized) ?? sized : sized, { id: 'pg' });
+      clearTimeout(errorTimer);
       out.innerHTML = res.svg;
-      out.classList.remove('stale');
       lastSvg = res.svg;
-      const items = res.warnings.map((w) => note(w.message, w.level === 'info' ? 'info' : ''));
-      notes.replaceChildren(...(items.length ? items : [note('No notes. This chart follows the rules.', 'ok')]));
+      setStale(false);
+      setNotes(res.warnings.length ? res.warnings.map((w) => [w.message, w.level === 'info' ? 'info' : '']) : [['No notes. This chart follows the rules.', 'ok']]);
     } catch (e) {
-      out.classList.add('stale');
-      notes.replaceChildren(note(`${e.message}${e.hint ? ` ${e.hint}` : ''}`, 'error'));
+      fail(`${e.message}${e.hint ? ` ${e.hint}` : ''}`, typing);
     }
   };
 
@@ -167,15 +188,17 @@ const playground = (() => {
 
   input.addEventListener('input', () => {
     clearTimeout(pending);
-    pending = setTimeout(draw, 140);
+    pending = setTimeout(() => draw(true), 140);
   });
   select.addEventListener('change', () => load(select.value));
   $('#pg-reset').addEventListener('click', () => load(select.value));
   $('#pg-copy').addEventListener('click', (e) => copyText(input.value, e.currentTarget));
-  $('#pg-svg').addEventListener('click', () => {
-    if (lastSvg) download(lastSvg, `${select.value || 'chart'}.svg`, 'image/svg+xml');
+  svgButton.addEventListener('click', () => {
+    if (lastSvg && !svgButton.disabled) download(lastSvg, `${select.value || 'chart'}.svg`, 'image/svg+xml');
   });
-  let width = 0;
+  // Redraw when the column changes width. The observer's first report is the width the first
+  // drawing already used.
+  let width = Math.round(out.clientWidth);
   new ResizeObserver(() => {
     const w = Math.round(out.clientWidth);
     if (Math.abs(w - width) > 8) { width = w; if (input.value) draw(); }
@@ -188,12 +211,18 @@ const playground = (() => {
 /* ---- Gallery: filters, specs, and charts drawn at the width they're shown at ---- */
 
 const figures = $$('#grid > figure');
+const filterStatus = $('#filter-status');
 
 for (const button of $$('[data-filter]')) {
   button.addEventListener('click', () => {
     const job = button.dataset.filter;
     $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
-    for (const fig of figures) fig.hidden = job !== 'all' && fig.dataset.job !== job;
+    let shown = 0;
+    for (const fig of figures) {
+      fig.hidden = job !== 'all' && fig.dataset.job !== job;
+      if (!fig.hidden) shown++;
+    }
+    filterStatus.textContent = `Showing ${shown} chart${shown === 1 ? '' : 's'}: ${button.dataset.label}.`;
   });
 }
 
@@ -208,7 +237,17 @@ for (const button of $$('[data-spec]')) {
   });
 }
 $('#spec-close').addEventListener('click', () => dialog.close());
-dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+// A click on the backdrop closes the dialog; a text selection that ends there does not.
+const outsideDialog = (e) => {
+  const r = dialog.getBoundingClientRect();
+  return e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+};
+let pressedOutside = false;
+dialog.addEventListener('pointerdown', (e) => { pressedOutside = outsideDialog(e); });
+dialog.addEventListener('click', (e) => {
+  if (pressedOutside && outsideDialog(e)) dialog.close();
+  pressedOutside = false;
+});
 $('#spec-copy').addEventListener('click', (e) => copyText($('#spec-code').textContent, e.currentTarget));
 
 const editInPlayground = (name) => {
@@ -219,76 +258,53 @@ const editInPlayground = (name) => {
 $('#spec-edit').addEventListener('click', () => { dialog.close(); editInPlayground(dialog.dataset.name); });
 for (const button of $$('[data-edit]')) button.addEventListener('click', () => editInPlayground(button.dataset.edit));
 
-// The static SVGs are drawn 680 px wide. Narrower columns get a fresh render at their own width
-// (the type scale and label layout adapt); wider ones keep the static drawing.
+// The static SVGs are drawn at the width of a gallery column on a desktop screen. A column more
+// than a few pixels narrower or wider gets a fresh render at its own width (the type scale and the
+// label layout adapt); back at the drawn width, the static drawing returns.
 const fitted = new Map();
 function fit(fig) {
   const box = fig.querySelector('.chart-box');
-  const w = Math.round(box.clientWidth);
   const spec = SPECS[fig.dataset.name];
+  const w = Math.round(box.clientWidth);
   if (!w || !spec || hasSize(spec)) return;
-  const state = fitted.get(fig) ?? { original: box.innerHTML, width: 680 };
-  if (w >= 640) {
-    if (state.width !== 680) { box.innerHTML = state.original; state.width = 680; fitted.set(fig, state); }
+  let state = fitted.get(fig);
+  if (!state) {
+    const drawn = Number(box.querySelector('svg')?.getAttribute('width')) || 680;
+    state = { original: box.innerHTML, drawn, width: drawn };
+    fitted.set(fig, state);
+  }
+  if (Math.abs(w - state.drawn) <= 24) {
+    if (state.width !== state.drawn) { box.innerHTML = state.original; state.width = state.drawn; }
     return;
   }
   if (Math.abs(w - state.width) < 8) return;
   try {
-    const light = lightOf({ ...spec, size: { width: w } });
+    const light = { ...spec, size: { width: w } };
     const dark = darkVariant(light);
     const a = render(light, { id: `g-${fig.dataset.name}-l` });
     const b = dark ? render(dark, { id: `g-${fig.dataset.name}-d` }) : null;
     box.innerHTML = `<div class="ct-variant ct-light">${a.svg}</div>${b ? `<div class="ct-variant ct-dark">${b.svg}</div>` : ''}`;
     state.width = w;
-    fitted.set(fig, state);
   } catch {
-    /* keep the static drawing */
+    /* keep the drawing there is */
   }
 }
 
-const seen = new Set();
-const near = new IntersectionObserver((entries) => {
-  for (const e of entries) if (e.isIntersecting) { seen.add(e.target); fit(e.target); }
+// Only charts on or near the screen are fitted; the rest are fitted when they come near.
+const near = new Set();
+const nearObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.isIntersecting) { near.add(e.target); fit(e.target); } else near.delete(e.target);
+  }
 }, { rootMargin: '600px 0px' });
-figures.forEach((fig) => near.observe(fig));
+figures.forEach((fig) => nearObserver.observe(fig));
 let resizeTimer = 0;
 addEventListener('resize', () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => seen.forEach(fit), 160);
+  resizeTimer = setTimeout(() => near.forEach(fit), 160);
 });
 
 /* ---- Tooltips on chart marks ---- */
 
-(() => {
-  const tip = $('#ct-tip');
-  let current = null;
-  const show = (el, x, y) => {
-    const text = el.getAttribute('data-tip');
-    if (!text) return;
-    tip.textContent = text;
-    tip.hidden = false;
-    const r = tip.getBoundingClientRect();
-    let left = x + 14, top = y + 14;
-    if (left + r.width > innerWidth - 8) left = x - r.width - 14;
-    if (top + r.height > innerHeight - 8) top = y - r.height - 14;
-    tip.style.transform = `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`;
-    if (current && current !== el) current.classList.remove('ct-hover');
-    current = el;
-    el.classList.add('ct-hover');
-  };
-  const hide = () => {
-    tip.hidden = true;
-    if (current) current.classList.remove('ct-hover');
-    current = null;
-  };
-  document.addEventListener('pointermove', (e) => {
-    const el = e.target.closest?.('.ct [data-tip]');
-    if (el) show(el, e.clientX, e.clientY); else if (current) hide();
-  });
-  document.addEventListener('focusin', (e) => {
-    const el = e.target.closest?.('.ct [data-tip]');
-    if (el) { const b = el.getBoundingClientRect(); show(el, b.left + b.width / 2, b.top); }
-  });
-  document.addEventListener('focusout', hide);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { hide(); makeover.stop(); } });
-})();
+attachTooltips($('#ct-tip'));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') makeover.stop(); });

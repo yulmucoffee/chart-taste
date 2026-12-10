@@ -2,6 +2,8 @@
 // `chart-taste gallery specs/ -o gallery.html` writes one; the project's docs page is built on it.
 import { esc } from './svg.mjs';
 import { TIP_SCRIPT, tipCSS, variantCSS } from './html.mjs';
+import { SpecError } from './data.mjs';
+import { SANS } from './theme.mjs';
 
 // JSON with one row per line, long data cut to a few rows: readable, and copyable as a starting point.
 export function specPreview(spec, { maxRows = 4 } = {}) {
@@ -29,12 +31,12 @@ export function specPreview(spec, { maxRows = 4 } = {}) {
 // items: [{ name, type, light: { svg, theme, width, height }, dark?, spec?, note? }]
 export function galleryHTML(items, { title = 'chart-taste gallery', intro = '', lang = 'en', header = '', footer = '', columns = 2 } = {}) {
   const first = items[0];
-  if (!first) throw new Error('The gallery has no charts.');
+  if (!first) throw new SpecError('The gallery has no charts.', 'Pass at least one rendered chart.');
   const A = first.light.theme, B = items.find((i) => i.dark)?.dark.theme;
   const both = !!B;
   const css = `
 *{box-sizing:border-box}
-html{background:${A.page};color:${A.ink};font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased}
+html{background:${A.page};color:${A.ink};font:15px/1.5 ${SANS};-webkit-font-smoothing:antialiased}
 body{margin:0}
 .wrap{max-width:1480px;margin:0 auto;padding:clamp(16px,4vw,48px) clamp(12px,3vw,40px)}
 header.top{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-bottom:28px}

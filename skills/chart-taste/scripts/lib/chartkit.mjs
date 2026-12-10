@@ -1,6 +1,6 @@
 // Shared helpers for chart modules: spec normalization, field inference, series shaping,
 // color assignment, formatting and the standard frame layout.
-import { SpecError, resolveField, column, parseDate } from './data.mjs';
+import { SpecError, resolveField, column, parseDate, extent, timeValue } from './data.mjs';
 import { layoutFrame } from './frame.mjs';
 import { makeFormat, formatDate, datePatterns } from './format.mjs';
 import { resolveColor } from './theme.mjs';
@@ -62,6 +62,7 @@ export function shapeSeries(ctx, { xField, xKind, ys, seriesSpec }) {
   }
   for (const f of yFields) {
     const c = column(columns, f);
+    if (!c.count) throw new SpecError(`y field "${f}" has no values.`, 'Every row is empty in this column. Check the column name and the data.');
     if (c.type !== 'number') throw new SpecError(`y field "${f}" is not numeric (looks like ${c.type}).`, 'Pick a numeric column for y, or clean the values (e.g. remove text like "n/a").');
   }
   let seriesField = seriesSpec?.field ?? (typeof seriesSpec === 'string' ? seriesSpec : null);
@@ -149,7 +150,6 @@ export function barContextColor(theme) {
 export function formatter(ctx, as, colName, extra = {}) {
   const col = colName ? column(ctx.data.columns, colName) : null;
   let fmt = as?.format;
-  const hints = {};
   if (fmt == null && col) {
     if (col.percent) fmt = { suffix: '%', ...(as?.prefix ? { prefix: as.prefix } : {}) };
     else if (col.currency) fmt = { prefix: col.currency };
@@ -161,7 +161,7 @@ export function formatter(ctx, as, colName, extra = {}) {
   if (as && (as.prefix || as.suffix) && (fmt == null || typeof fmt === 'string')) fmt = { format: fmt, prefix: as.prefix, suffix: as.suffix, decimals: as.decimals ?? autoDecimals ?? undefined };
   else if (as && as.decimals != null && fmt == null) fmt = { decimals: as.decimals };
   else if (autoDecimals != null) fmt = typeof fmt === 'object' && fmt ? { ...fmt, decimals: autoDecimals } : { format: fmt ?? undefined, decimals: autoDecimals };
-  return makeFormat(fmt, { locale: ctx.locale, year: col?.year && extra.kind !== 'value' && !as?.format, ...hints, ...extra });
+  return makeFormat(fmt, { locale: ctx.locale, year: col?.year && extra.kind !== 'value' && !as?.format, ...extra });
 }
 
 export function formatX(ctx, xs, xField, kind) {
@@ -183,7 +183,7 @@ export function periodFormatter(ctx, values, pattern) {
   const d = sorted.length > 1 ? sorted[1] - sorted[0] : 365 * 864e5;
   const DAY = 864e5;
   if (d >= 360 * DAY) return (v) => formatDate(v, p.year, ctx.locale);
-  if (d >= 88 * DAY) return (v) => formatDate(v, '%q %Y', ctx.locale).replace(/(Q\d) (\d{4})/, (m, q, y) => `${q} ${y}`);
+  if (d >= 88 * DAY) return (v) => formatDate(v, '%q %Y', ctx.locale);
   if (d >= 27 * DAY) {
     const years = new Set(sorted.map((t) => new Date(t).getUTCFullYear()));
     return years.size > 1 ? (v) => formatDate(v, p.monthYear, ctx.locale) : (v) => formatDate(v, p.month, ctx.locale);
@@ -195,7 +195,7 @@ export function periodFormatter(ctx, values, pattern) {
 export function standardLayout(ctx, { legend, margin = {}, preferredPlotHeight, minPlotHeight = 120 }) {
   const { spec, theme, ts, size } = ctx;
   const width = size.width;
-  const frame = layoutFrame({ spec, theme, ts, width, legend });
+  const frame = layoutFrame({ spec, theme, ts, width, legend, warn: ctx.warn });
   const m = { left: 0, right: 0, top: 0, bottom: 0, ...margin };
   const plotX = frame.pad + m.left;
   const plotW = Math.max(40, width - frame.pad * 2 - m.left - m.right);
@@ -215,6 +215,85 @@ export function standardLayout(ctx, { legend, margin = {}, preferredPlotHeight, 
   return { frame, plot, width, height };
 }
 
+// Hover text for a mark. Marks are not keyboard stops: a chart can have hundreds of them, and the
+// data table carries the same values for keyboard and screen-reader users.
 export function tip(text) {
-  return { 'data-tip': text, tabindex: 0 };
+  return { 'data-tip': text };
+}
+
+// [min, max] of the finite numbers in values, in a loop: Math.min(...values) overflows the call
+// stack past ~120k values. Defined in data.mjs; charts import it from here with the other helpers.
+export { extent };
+
+// Sort items in place by an explicit list ("sort": ["B", "A"]): listed keys first, in list
+// order; the rest follow in their current order.
+export function orderBy(items, order, key = (d) => d) {
+  const list = asList(order).map(String);
+  const rank = new Map();
+  list.forEach((k, i) => { if (!rank.has(k)) rank.set(k, i); });
+  const at = (d) => rank.get(String(key(d))) ?? list.length;
+  return items.sort((a, b) => at(a) - at(b));
+}
+
+// CT105 when "highlight" names nothing on the chart: usually a typo or a value of another field.
+export function warnUnmatchedHighlight(ctx, names) {
+  const hl = highlightSet(ctx.spec);
+  if (!hl.size) return;
+  const shown = [];
+  for (const n of names) {
+    const s = String(n);
+    if (hl.has(s)) return;
+    if (shown.length < 12 && !shown.includes(s)) shown.push(s);
+  }
+  ctx.warn('CT105', `highlight ${JSON.stringify([...hl])} matched nothing. Available: ${shown.map((n) => JSON.stringify(n)).join(', ')}`);
+}
+
+// A date given in the spec for a time axis ("min", an annotation's "x"): parsed in UTC like the
+// data, never in the machine's time zone (timeValue in data.mjs, shared with axes and annotations).
+export function specTime(v, what) {
+  const t = timeValue(v);
+  if (!Number.isFinite(t)) throw new SpecError(`${what} ${JSON.stringify(v)} is not a date.`, 'Use the same date format as the data, e.g. "2024-03-01", "2024-03" or "2024-Q1".');
+  return t;
+}
+
+// Split points into runs of consecutive defined ones, so an area breaks at a gap like its line.
+export function runsOf(points, defined = (p) => p.y != null) {
+  const runs = [];
+  let run = [];
+  for (const p of points) {
+    if (defined(p)) run.push(p);
+    else if (run.length) {
+      runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length) runs.push(run);
+  return runs;
+}
+
+// A log axis needs values above zero: name the value that breaks it instead of drawing NaN.
+export function checkLogAxis(values, as, axis) {
+  const lo = Math.min(extent(values)[0], as.min ?? Infinity);
+  if (lo <= 0) {
+    throw new SpecError(`"${axis}" uses a log scale, but ${as.min != null && as.min <= 0 ? `its "min" is ${as.min}` : `the data has ${lo}`}. A log scale needs values above zero.`,
+      `Remove "log" from "${axis}" to use a linear scale, or leave out the zero and negative values.`);
+  }
+}
+
+// CT106 when several rows give a value for one mark that can show only one of them (two rows
+// for "Spain" in a dot plot). keys: one per row. Charts that sum such rows don't call this.
+export function warnRepeatedRows(ctx, keys, kept = 'first') {
+  const seen = new Set(), repeated = new Set();
+  for (const k of keys) {
+    const s = String(k);
+    if (seen.has(s)) repeated.add(s);
+    seen.add(s);
+  }
+  warnRepeatedMarks(ctx, [...repeated], kept);
+}
+
+// The CT106 warning for a chart that found its repeated marks itself; names are as shown.
+export function warnRepeatedMarks(ctx, names, kept = 'first') {
+  if (!names.length) return;
+  ctx.warn('CT106', `More than one row gives a value for ${names.slice(0, 5).map((k) => JSON.stringify(k)).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}; the chart uses the ${kept} of them. Sum or filter the rows first.`);
 }

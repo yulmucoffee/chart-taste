@@ -43,6 +43,11 @@ const README_PNG = new Set([
 ]);
 const DARK_PNG = new Set(['line-solar-overtakes-wind', 'kpi-2025', 'scatter-gdp-co2']);
 
+// The site draws its charts at the width of a gallery column on a desktop screen, so they are shown
+// as drawn there; site.js redraws them for narrower or wider columns. docs/examples/ keeps 680.
+const SITE_WIDTH = 540;
+const hasSize = (spec) => spec.size != null || spec.width != null || spec.height != null;
+
 const names = fs.readdirSync(examples).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
 names.sort((a, b) => (ORDER.indexOf(a) + 1 || 999) - (ORDER.indexOf(b) + 1 || 999) || a.localeCompare(b));
 
@@ -55,19 +60,22 @@ let problems = 0;
 for (const name of names) {
   if (only && !only.includes(name)) continue;
   const spec = JSON.parse(fs.readFileSync(path.join(examples, `${name}.json`), 'utf8'));
-  const lightSpec = !spec.theme || spec.theme === 'auto' ? { ...spec, theme: 'paper' } : spec;
-  const light = render(lightSpec, { readFile, baseDir: examples });
-  const dSpec = darkVariant(lightSpec);
-  const dark = dSpec ? render(dSpec, { readFile, baseDir: examples }) : null;
-  const loud = light.warnings.filter((w) => w.level !== 'info');
+  const ropts = { readFile, baseDir: examples };
+  const light = render(spec, ropts);
+  const dSpec = darkVariant(spec);
+  const dark = dSpec ? render(dSpec, ropts) : null;
+  const siteSpec = hasSize(spec) ? spec : { ...spec, size: { width: SITE_WIDTH } };
+  const siteLight = siteSpec === spec ? light : render(siteSpec, ropts);
+  const siteDark = !dSpec ? null : siteSpec === spec ? dark : render(darkVariant(siteSpec), ropts);
+  const loud = [...light.warnings, ...siteLight.warnings].filter((w) => w.level !== 'info');
   if (loud.length) {
     problems++;
-    console.log(`${name}: ${loud.map((w) => `${w.code} ${w.message}`).join('; ')}`);
+    console.log(`${name}: ${[...new Set(loud.map((w) => `${w.code} ${w.message}`))].join('; ')}`);
   }
   const illustrative = /illustrative|simulated|made up/i.test(spec.source ?? '');
   const type = light.meta.type;
   const kind = spec.facet ? `Small multiples, ${KIND[type].toLowerCase()}` : KIND[type] ?? type;
-  items.push({ name, type, kind, job: jobOf(type), light, dark, spec, note: illustrative ? 'Illustrative data.' : '' });
+  items.push({ name, type, kind, job: jobOf(type), light: siteLight, dark: siteDark, spec, note: illustrative ? 'Illustrative data.' : '' });
   fs.writeFileSync(path.join(docs, 'examples', `${name}.svg`), light.svg);
   if (png && README_PNG.has(name)) {
     await svgToPng(light.svg, { width: light.width, height: light.height, scale: 2, out: path.join(docs, 'img', `${name}.png`) });

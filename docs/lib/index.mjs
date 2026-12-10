@@ -43,7 +43,7 @@ export function renderHTML(spec, { dark = true, lang, name, ...opts } = {}) {
   if (dspec) variants.push(render(dspec, opts));
   const html = toHTML({
     variants: variants.map((r) => ({ svg: r.svg, theme: r.theme, width: r.width, height: r.height, table: r.table })),
-    title: spec.title, lang: lang ?? spec.lang ?? (/[ㄱ-힝]/.test(spec.title ?? '') ? 'ko' : 'en'), name,
+    title: spec.title, lang: lang ?? spec.lang ?? (/[ㄱ-힝]/.test(spec.title ?? '') ? 'ko' : 'en'), name, locale: spec.locale || 'en-US',
   });
   return { html, width: light.width, height: light.height, warnings: light.warnings, table: light.table, meta: light.meta };
 }

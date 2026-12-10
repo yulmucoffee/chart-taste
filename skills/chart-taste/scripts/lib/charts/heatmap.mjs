@@ -2,7 +2,7 @@
 // Classed sequential colors with round thresholds; diverging when the data straddles a midpoint.
 import { g, rect, text } from '../svg.mjs';
 import { measure, truncate } from '../text.mjs';
-import { axisSpec, formatter, standardLayout, tip, highlightSet, periodFormatter, inferX } from '../chartkit.mjs';
+import { axisSpec, formatter, standardLayout, tip, highlightSet, periodFormatter, inferX, extent, warnUnmatchedHighlight } from '../chartkit.mjs';
 import { classedScale } from '../colorscale.mjs';
 import { textOn } from '../color.mjs';
 import { resolveColor } from '../theme.mjs';
@@ -83,13 +83,14 @@ export function renderHeatmap(ctx) {
   const { cs, legendTitle } = colorScaleFor(ctx, values, d.valueField);
   const valFmt = formatter(ctx, { format: spec.format, prefix: spec.prefix, suffix: spec.suffix, decimals: spec.decimals }, d.valueField, { kind: 'value' });
   const hl = highlightSet(spec);
+  warnUnmatchedHighlight(ctx, yDom);
   const inner = ctx.size.width - 2 * ts.pad;
-  const labelW = Math.min(inner * 0.32, Math.max(...yDom.map((y) => measure(y, ts.label, hl.has(y) ? 700 : 500))) + 10 * ts.s);
+  const labelW = Math.min(inner * 0.32, extent(yDom.map((y) => measure(y, ts.label, hl.has(y) ? 700 : 500)))[1] + 10 * ts.s);
   const plotW = inner - labelW;
   const cw = plotW / xDom.length;
   const xLabels = xDom.map((x) => d.xLabel(x));
   // x labels on top, thinned when they would collide
-  const maxXL = Math.max(...xLabels.map((l) => measure(l, ts.tick)));
+  const maxXL = extent(xLabels.map((l) => measure(l, ts.tick)))[1];
   let every = 1;
   while (every < xDom.length && maxXL + 6 * ts.s > cw * every) every++;
   if (every > 1 && d.xField && colInfo(ctx.data.columns, d.xField)?.year) every = [2, 5, 10, 20, 25, 50].find((k) => k >= every) ?? every;
@@ -109,7 +110,7 @@ export function renderHeatmap(ctx) {
     parts.push(text(plot.x + (i + 0.5) * cw, plot.y - ts.tick * 0.7, xLabels[i], { fill: theme.ink2, fontSize: ts.tick, textAnchor: 'middle', class: 'ct-tick ct-num' }));
   });
   const cellsOut = [];
-  const maxLabelW = Math.max(...values.map((v) => measure(valFmt(v), ts.small, 500, { tabular: true })));
+  const maxLabelW = extent(values.map((v) => measure(valFmt(v), ts.small, 500, { tabular: true })))[1];
   const showValues = spec.labels === true || (spec.labels !== false && cw - gap >= maxLabelW + 8 * ts.s && rh - gap >= ts.small * 1.5 && xDom.length * yDom.length <= 400);
   yDom.forEach((y, j) => {
     const isHl = hl.has(y);
@@ -171,25 +172,45 @@ export function renderCalendar(ctx) {
   };
   const maxWeeks = Math.max(...blocks.map((b) => weekIndex(b.end, b.start) + 1));
   const inner = ctx.size.width - 2 * ts.pad;
-  const cell = Math.min(spec.cellSize ? spec.cellSize * ts.s : 18 * ts.s, (inner - dayLabelW) / maxWeeks);
+  let left = dayLabelW;
+  let cell = Math.min(spec.cellSize ? spec.cellSize * ts.s : 18 * ts.s, (inner - left) / maxWeeks);
   const monthRow = ts.small * 1.7;
-  const titleRow = blocks.some((b) => b.title) ? ts.label * 1.8 : 0;
-  const blockH = titleRow + monthRow + 7 * cell;
+  let titleRow = blocks.some((b) => b.title) ? ts.label * 1.8 : 0;
   const blockGap = 14 * ts.s;
   const legend = spec.legend === false ? null : { kind: 'ramp', lead: { color: theme.neutral, label: '0' }, colors: cs.legend.colors, labels: cs.legend.labels, title: legendTitle };
-  const { frame, plot, width, height } = standardLayout(ctx, {
+  const layout = () => standardLayout(ctx, {
     legend,
-    margin: { left: dayLabelW, bottom: 0 },
-    preferredPlotHeight: () => blocks.length * blockH + (blocks.length - 1) * blockGap,
+    margin: { left, bottom: 0 },
+    preferredPlotHeight: () => blocks.length * (titleRow + monthRow + 7 * cell) + (blocks.length - 1) * blockGap,
     minPlotHeight: 20,
   });
+  let L = layout();
+  // At a fixed height the cells shrink until every block fits. Several years then put the year
+  // beside the month names instead of on a row of its own.
+  const fitCell = () => (L.plot.h - blocks.length * (titleRow + monthRow) - (blocks.length - 1) * blockGap) / (7 * blocks.length);
+  let compact = false;
+  if (ctx.size.height && fitCell() < cell) {
+    if (titleRow) {
+      compact = true;
+      titleRow = 0;
+      left = Math.max(dayLabelW, measure('0000', ts.label, 700) + 10 * ts.s);
+      L = layout();
+    }
+    cell = Math.max(1, Math.min(cell, (inner - left) / maxWeeks, fitCell()));
+    if (cell < 5) ctx.warn('CT201', `The calendar is cramped: ${blocks.length > 1 ? `${blocks.length} years` : 'the dates'} at this size leave ${cell.toFixed(1)}px per day. Use a taller size or fewer dates.`);
+  }
+  const { frame, plot, width, height } = L;
+  const blockH = titleRow + monthRow + 7 * cell;
   const parts = [];
   const gap = Math.max(1, cell * 0.16);
+  // day names on every other row, or fewer when the rows are too thin for them
+  const dayRows = 2 * cell >= ts.small * 1.05 ? [1, 3, 5] : 4 * cell >= ts.small * 1.05 ? [1, 5] : [];
   blocks.forEach((b, bi) => {
     const top = plot.y + bi * (blockH + blockGap);
-    if (b.title) parts.push(text(frame.pad, top + ts.label * 0.95, b.title, { fill: theme.ink, fontSize: ts.label, fontWeight: 700 }));
     const gy = top + titleRow + monthRow;
-    [1, 3, 5].forEach((k) => {
+    if (b.title && compact) parts.push(text(frame.pad, gy - monthRow * 0.35, b.title, { fill: theme.ink, fontSize: ts.label, fontWeight: 700 }));
+    else if (b.title) parts.push(text(frame.pad, top + ts.label * 0.95, b.title, { fill: theme.ink, fontSize: ts.label, fontWeight: 700 }));
+    dayRows.forEach((k) => {
       const row = (k - weekStart + 7) % 7;
       parts.push(text(plot.x - 8 * ts.s, gy + (row + 0.5) * cell, dayNames[k], { fill: theme.ink3, fontSize: ts.small, textAnchor: 'end', dominantBaseline: 'central' }));
     });
@@ -218,7 +239,7 @@ export function renderCalendar(ctx) {
   });
   const total = values.reduce((a, v) => a + v, 0);
   ctx.table = { columns: ['Date', vField], rows: days.map((t) => [new Date(t).toISOString().slice(0, 10), valFmt(byDay.get(t))]) };
-  Object.assign(ctx.meta, { days: days.length, total, max: Math.max(...values), thresholds: cs.thresholds });
+  Object.assign(ctx.meta, { days: days.length, total, max: extent(values)[1], thresholds: cs.thresholds });
   void humanize;
   return { body: g({ class: 'ct-plot' }, parts), frame, plot, width, height };
 }

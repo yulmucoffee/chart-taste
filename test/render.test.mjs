@@ -43,10 +43,14 @@ test('small multiples example', () => {
   assert.doesNotMatch(res.svg, /NaN|undefined/);
 });
 
-test('rendering is deterministic (ids are unique per render unless given)', () => {
+test('rendering is deterministic: the same spec gives the same SVG, ids come from the spec', () => {
   const spec = JSON.parse(readFile('line-solar-overtakes-wind.json'));
-  assert.equal(render(spec, { readFile, id: 'chart' }).svg, render(spec, { readFile, id: 'chart' }).svg);
-  assert.notEqual(render(spec, { readFile }).svg, render(spec, { readFile }).svg);
+  const a = render(spec, { readFile }).svg;
+  assert.equal(render(spec, { readFile }).svg, a);
+  const id = (svg) => /<title id="([^"]+)-t"/.exec(svg)[1];
+  assert.notEqual(id(render({ ...spec, title: 'Another title' }, { readFile }).svg), id(a));
+  assert.equal(id(render(spec, { readFile, id: 'chart' }).svg), 'chart');
+  assert.equal(id(render(spec, { readFile, id: 'a b"<c' }).svg), 'a-b--c');
 });
 
 test('every size preset renders', () => {

@@ -4,13 +4,15 @@ import { g, line, text, textLines } from './svg.mjs';
 import { measure, wrap } from './text.mjs';
 import { formatDate, datePatterns } from './format.mjs';
 import { DURATIONS } from './scales.mjs';
+import { timeValue, SpecError } from './data.mjs';
 
 // ---------- vertical value axis (line, area, column, scatter y) ----------
 
 // "25" + "%" -> "25%", "5,000" + "TWh" -> "5,000 TWh". A leading space in the unit forces a space.
 export function withUnit(s, unit) {
-  if (!unit) return s;
-  return /^(%|‰|°|′|″|×|x$)/.test(unit) ? s + unit : `${s} ${unit.trim()}`;
+  if (unit == null || unit === '') return s;
+  const u = String(unit);
+  return /^(%|‰|°|′|″|×|x$)/.test(u) ? s + u : `${s} ${u.trim()}`;
 }
 
 // The unit is written once, on the largest tick.
@@ -86,7 +88,7 @@ export function drawBandAxisX({ scale, domain, lines, plot, theme, ts, every = 1
 
 // ---------- continuous x axis (time / linear / year) ----------
 
-function timeLabelLines(ts, ticks, unit, locale, every) {
+function timeLabelLines(ticks, unit, locale, every) {
   const p = datePatterns(locale);
   let prevYear = null;
   return ticks.map((t, i) => {
@@ -104,7 +106,6 @@ function timeLabelLines(ts, ticks, unit, locale, every) {
     prevYear = yr;
     return lines.filter((l, j) => j === 0 || l);
   });
-  void ts;
 }
 
 // Choose ticks for a continuous x axis so labels never collide.
@@ -115,7 +116,7 @@ export function continuousXTicks({ scale, kind, fmt, ts, locale, explicit, count
     if (kind === 'time') {
       const tt = scale.timeTicks(n);
       values = tt.ticks;
-      lines = timeLabelLines(ts, values, tt.unit, locale, tt.every);
+      lines = timeLabelLines(values, tt.unit, locale, tt.every);
     } else {
       values = scale.ticks(n);
       if (kind === 'year') values = values.filter((v) => Number.isInteger(v));
@@ -124,8 +125,13 @@ export function continuousXTicks({ scale, kind, fmt, ts, locale, explicit, count
     return { values, lines };
   };
   if (explicit) {
-    const values = explicit.map((v) => (kind === 'time' && typeof v !== 'number' ? Date.parse(v) : v));
-    const lines = kind === 'time' ? timeLabelLines(ts, values, guessUnit(values), locale, 1) : values.map((v) => [fmt(v)]);
+    const values = explicit.map((v) => {
+      if (kind !== 'time') return v;
+      const t = timeValue(v);
+      if (t == null) throw new SpecError(`The tick ${JSON.stringify(v)} is not a date.`, 'Write ticks on a time axis like the data: "2024-03-01", "2024-03" or 2024.');
+      return t;
+    });
+    const lines = kind === 'time' ? timeLabelLines(values, guessUnit(values), locale, 1) : values.map((v) => [fmt(v)]);
     return { values, lines };
   }
   let n = Math.max(2, Math.min(count, Math.floor(plotW / (60 * ts.s))));

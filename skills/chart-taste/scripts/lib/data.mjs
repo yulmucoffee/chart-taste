@@ -75,13 +75,14 @@ export function parseCSV(text, delimiter) {
   });
 }
 
-const NUM_RE = /^[+-−]?\(?[$€£¥₩]?\s*[+-−]?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?([eE][+-]?\d+)?\s*%?\)?\s*[kKmMbB]?$/;
+// Thousands may be grouped with commas (1,234) or spaces (1 234, also no-break and narrow no-break).
+const NUM_RE = /^[+\-−]?\(?[$€£¥₩₹]?\s*[+\-−]?(\d{1,3}(?:,\d{3})+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)?(\.\d+)?([eE][+-]?\d+)?\s*%?\)?\s*[kKmMbB]?$/;
 
-// "1,5", "12,75" and "1.234,5" use a decimal comma (European style): rewrite them as "1.5",
-// "12.75" and "1234.5". A comma followed by exactly three digits stays a thousands separator.
+// "1,5", "12,75", "1.234,5" and "1 234,5" use a decimal comma (European style): rewrite them as
+// "1.5", "12.75" and "1234.5". A comma followed by exactly three digits stays a thousands separator.
 function decimalComma(s) {
-  const grouped = /^(.*?\d)((?:\.\d{3})+),(\d+)(\D*)$/.exec(s);
-  if (grouped && !/[.,]/.test(grouped[1].replace(/^\D*/, ''))) return grouped[1] + grouped[2].replace(/\./g, '') + '.' + grouped[3] + grouped[4];
+  const grouped = /^(.*?\d)((?:[. \u00a0\u202f]\d{3})+),(\d+)(\D*)$/.exec(s);
+  if (grouped && !/[.,]/.test(grouped[1].replace(/^\D*/, ''))) return grouped[1] + grouped[2].replace(/[. \u00a0\u202f]/g, '') + '.' + grouped[3] + grouped[4];
   const single = /^(\D*\d+),(\d{1,2}|\d{4,})(\D*)$/.exec(s);
   return single ? `${single[1]}.${single[2]}${single[3]}` : s;
 }
@@ -91,6 +92,8 @@ export function parseNumber(v) {
   if (v == null) return null;
   let s = String(v).trim();
   if (s === '' || /^(na|n\/a|nan|null|none|-|—|–)$/i.test(s)) return null;
+  // "02134" or "007" is a code (a ZIP code, an ID), not a number: the leading zero would be lost
+  if (/^0\d+$/.test(s)) return null;
   s = decimalComma(s);
   if (!NUM_RE.test(s) || !/\d/.test(s)) return null;
   let neg = false;
@@ -98,7 +101,7 @@ export function parseNumber(v) {
     neg = true;
     s = s.slice(1, -1);
   }
-  s = s.replace(/−/g, '-').replace(/[$€£¥₩%\s,]/g, '');
+  s = s.replace(/−/g, '-').replace(/[$€£¥₩₹%\s,]/g, '');
   let mult = 1;
   const suf = s.slice(-1).toLowerCase();
   if (suf === 'k') mult = 1e3;
@@ -114,6 +117,15 @@ const DATE_RE = /^(\d{4})(?:[-/.](\d{1,2})(?:[-/.](\d{1,2}))?)?(?:[T ](\d{1,2}):
 const QUARTER_RE = /^(\d{4})[-\s]?Q([1-4])$/i;
 const QUARTER_RE2 = /^Q([1-4])[-\s]?(\d{4})$/i;
 const MONTH_NAMES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_LONG = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+// 0-11 for "Mar", "March" or "Sept"; -1 for any other word ("Market" is not March).
+function monthIndex(word) {
+  const w = word.toLowerCase();
+  const i = MONTH_NAMES.indexOf(w);
+  if (i >= 0) return i;
+  return w === 'sept' ? 8 : MONTH_LONG.indexOf(w);
+}
 
 // Epoch ms for a calendar date, or null when the day doesn't exist (Feb 30).
 function ymd(y, mo, d) {
@@ -149,18 +161,18 @@ export function parseDate(v, { allowYear = false } = {}) {
   // "Mar 2024", "March 2024", "15 Mar 2024", "Mar 15, 2024"
   m = /^([a-z]{3,9})\.?\s+(\d{4})$/i.exec(s);
   if (m) {
-    const mi = MONTH_NAMES.indexOf(m[1].slice(0, 3).toLowerCase());
+    const mi = monthIndex(m[1]);
     if (mi >= 0) return Date.UTC(+m[2], mi, 1);
   }
-  m = /^(\d{1,2})\s+([a-z]{3,9})\.?\s+(\d{4})$/i.exec(s) || null;
+  m = /^(\d{1,2})\s+([a-z]{3,9})\.?\s+(\d{4})$/i.exec(s);
   if (m) {
-    const mi = MONTH_NAMES.indexOf(m[2].slice(0, 3).toLowerCase());
-    if (mi >= 0) return Date.UTC(+m[3], mi, +m[1]);
+    const mi = monthIndex(m[2]);
+    if (mi >= 0) return ymd(+m[3], mi + 1, +m[1]);
   }
   m = /^([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/i.exec(s);
   if (m) {
-    const mi = MONTH_NAMES.indexOf(m[1].slice(0, 3).toLowerCase());
-    if (mi >= 0) return Date.UTC(+m[3], mi, +m[2]);
+    const mi = monthIndex(m[1]);
+    if (mi >= 0) return ymd(+m[3], mi + 1, +m[2]);
   }
   // 3/1/2025 (US: month first, unless the first number can only be a day) and 01.03.2025 (day first)
   m = /^(\d{1,2})([/.])(\d{1,2})\2(\d{4})$/.exec(s);
@@ -175,8 +187,15 @@ export function parseDate(v, { allowYear = false } = {}) {
   if (m) return ymd(+m[1], +m[2], +m[3]);
   // Korean: 2024년 3월, 2024년 3월 15일
   m = /^(\d{4})년\s*(\d{1,2})월(?:\s*(\d{1,2})일)?$/.exec(s);
-  if (m) return Date.UTC(+m[1], +m[2] - 1, m[3] ? +m[3] : 1);
+  if (m) return ymd(+m[1], +m[2], m[3] ? +m[3] : 1);
   return null;
+}
+
+// A time from the spec (an explicit tick, an annotation): a year such as 2024, epoch milliseconds,
+// or a date string. Always UTC, so the chart does not depend on the machine's time zone.
+export function timeValue(v) {
+  if (typeof v === 'number' && Math.abs(v) > 9999) return v;
+  return parseDate(v, { allowYear: true });
 }
 
 // Digits after the decimal point as written ("5.0" -> 1, 2.75 -> 2, "1,234" -> 0).
@@ -192,11 +211,24 @@ function writtenDecimals(v) {
   return m ? m[1].length : 0;
 }
 
+// [min, max] of the finite numbers in `values`; [Infinity, -Infinity] when there are none, like
+// Math.min() and Math.max(). A loop, because spreading 130,000 values into Math.min overflows the stack.
+export function extent(values) {
+  let lo = Infinity, hi = -Infinity;
+  for (const v of values) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
+}
+
 // Decimals for value labels: one precision for the whole column, so 5.0 and 20.7 line up.
 // Bigger numbers get fewer decimals; more are kept only when rounding would merge values.
 function labelDecimals(nums, written) {
   if (!nums.length || written === 0) return 0;
-  const maxAbs = Math.max(...nums.map(Math.abs));
+  const [lo, hi] = extent(nums);
+  const maxAbs = Math.max(Math.abs(lo), Math.abs(hi));
   let d = maxAbs >= 100 ? 0 : maxAbs >= 10 ? Math.min(written, 1) : Math.min(written, 2);
   const distinct = [...new Set(nums)];
   if (distinct.length <= 60) {
@@ -231,7 +263,12 @@ export function inferColumns(rows) {
     else if (vals.length && dates + numeric === vals.length && dates > 0 && numeric === 0) type = 'date';
     else if (vals.length && dates / total >= 0.9) type = 'date';
     const nums = type === 'number' ? vals.map(parseNumber) : [];
-    const increasing = nums.length > 1 && nums.every((n, i) => i === 0 || n > nums[i - 1]);
+    const [lo, hi] = extent(nums);
+    const written = type === 'number' ? vals.reduce((m, v) => Math.max(m, writtenDecimals(v)), 0) : null;
+    // Years in time order: each value is new and later than the last new one, or seen before.
+    // That holds in long data too, where every year repeats once per series.
+    const firsts = [...new Set(nums)];
+    const increasing = firsts.length > 1 && firsts.every((n, i) => i === 0 || n > firsts[i - 1]);
     const yearLike = type === 'number' && ints === vals.length && nums.every((n) => n >= 1000 && n <= 2999) &&
       (/year|yr|년|年|season|cohort|vintage/i.test(name) || (increasing && nums.every((n) => n >= 1800 && n <= 2100)));
     const distinct = new Set(vals.map(String)).size;
@@ -243,10 +280,10 @@ export function inferColumns(rows) {
       year: yearLike,
       distinct,
       count: vals.length,
-      decimals: type === 'number' ? Math.max(0, ...vals.map(writtenDecimals)) : null,
-      labelDecimals: type === 'number' ? labelDecimals(nums, Math.max(0, ...vals.map(writtenDecimals))) : null,
-      min: nums.length ? Math.min(...nums) : null,
-      max: nums.length ? Math.max(...nums) : null,
+      decimals: written,
+      labelDecimals: type === 'number' ? labelDecimals(nums, written) : null,
+      min: nums.length ? lo : null,
+      max: nums.length ? hi : null,
     };
   });
 }
@@ -295,16 +332,25 @@ export function loadData(spec, { readFile, baseDir } = {}) {
     if (!readFile) throw new SpecError('"data" is a file path, but no file reader is available here.', 'Inline the rows as an array of objects.');
     const path = raw;
     const content = readFile(path, baseDir);
-    if (/\.json$/i.test(path)) raw = JSON.parse(content);
-    else raw = parseCSV(content, /\.tsv$/i.test(path) ? '\t' : undefined);
-  } else if (raw && !Array.isArray(raw) && typeof raw === 'object') {
+    if (/\.json$/i.test(path)) {
+      try {
+        raw = JSON.parse(content);
+      } catch (e) {
+        throw new SpecError(`${path} is not valid JSON: ${e.message}`, 'Check it with a JSON validator, or save the data as CSV.');
+      }
+    } else raw = parseCSV(content, /\.tsv$/i.test(path) ? '\t' : undefined);
+  }
+  // a JSON file may hold the same shapes as inline data
+  if (raw && !Array.isArray(raw) && typeof raw === 'object') {
     if (Array.isArray(raw.values)) raw = raw.values;
     else if (typeof raw.csv === 'string') raw = parseCSV(raw.csv);
     else if (raw.columns && typeof raw.columns === 'object') {
       // column-oriented: { columns: { year: [...], value: [...] } }
       const cols = raw.columns;
       const keys = Object.keys(cols);
-      const n = Math.max(...keys.map((k) => cols[k].length));
+      const notList = keys.find((k) => !Array.isArray(cols[k]));
+      if (notList != null) throw new SpecError(`data.columns.${notList} must be a list of values.`, 'For example { "columns": { "year": [2023, 2024], "value": [12, 15] } }.');
+      const n = keys.reduce((m, k) => Math.max(m, cols[k].length), 0);
       raw = Array.from({ length: n }, (_, i) => Object.fromEntries(keys.map((k) => [k, cols[k][i]])));
     } else throw new SpecError('"data" must be an array of row objects, a file path, or { values: [...] }.');
   }
@@ -312,11 +358,13 @@ export function loadData(spec, { readFile, baseDir } = {}) {
   if (raw.length && Array.isArray(raw[0])) {
     // array of arrays with header row
     const [head, ...body] = raw;
+    const bad = body.findIndex((r) => !Array.isArray(r));
+    if (bad >= 0) throw new SpecError(`Row ${bad + 2} of "data" is not a list like the header row.`, 'With a header row, every row is a list: [["year", "value"], [2024, 12]].');
     raw = body.map((r) => Object.fromEntries(head.map((h, i) => [String(h), r[i]])));
   }
-  if (raw.length && (typeof raw[0] !== 'object' || raw[0] === null)) {
-    throw new SpecError('"data" rows must be objects like {"year": 2024, "value": 12}.');
-  }
+  const bad = raw.findIndex((r) => typeof r !== 'object' || r === null || Array.isArray(r));
+  if (bad >= 0) throw new SpecError(`Row ${bad + 1} of "data" is ${JSON.stringify(raw[bad]) ?? String(raw[bad])}, not an object.`, 'Rows look like {"year": 2024, "value": 12}.');
+  if (!raw.length) throw new SpecError('The data has no rows.', 'Add at least one row, like {"year": 2024, "value": 12}.');
   const columns = inferColumns(raw);
   const rows = coerce(raw, columns);
   return { rows, columns };

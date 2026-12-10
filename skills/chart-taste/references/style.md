@@ -104,8 +104,9 @@ no 3D.
 
 ## Interaction (HTML output)
 
-- Tooltips on every mark (`data-tip`), shown on hover and on keyboard focus; dark ink box,
-  12.5 px, tabular figures.
+- Tooltips on every mark (`data-tip`), shown on hover; dark ink box, 12.5 px, tabular figures.
+  Marks are not tab stops: keyboard and screen-reader users get the same values from the data
+  table.
 - Hovered mark darkens slightly (`brightness(0.92)`).
 - Light and dark versions follow `prefers-color-scheme`, with a toggle.
 - A "Data" disclosure holds the full table; numeric columns right-aligned with equal decimals.

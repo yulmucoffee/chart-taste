@@ -2,6 +2,7 @@
 // named presets ("compact", "integer", "percent", "year", "currency") and objects
 // ({ format, prefix, suffix, decimals }). Locale-aware separators, currency symbols and
 // East-Asian compact units (만/억/조, 万/億/兆).
+import { SpecError } from './data.mjs';
 
 const LOCALE_CACHE = new Map();
 
@@ -39,14 +40,28 @@ function fixed(v, decimals, { grouping = true, trim = false, loc }) {
   return f ? i + loc.decimal + f : i;
 }
 
+// Swap in the locale's decimal mark and, with grouping, its thousands separator.
+function localize(s, grouping, loc) {
+  if (s.includes('e')) return s.replace('.', loc.decimal);
+  const [i, f] = s.split('.');
+  return (grouping ? groupDigits(i, loc.group) : i) + (f != null ? loc.decimal + f : '');
+}
+
+// A minus sign only when the printed number is not zero: -0.001 at one decimal is "0.0".
+const signed = (v, body) => (v < 0 && /[1-9]/.test(body) ? '−' : '') + body;
+
+// Decimals that keep `sig` significant digits of a number below 1, so 0.0004 does not print as 0.
+const smallDecimals = (a, sig) => (a > 0 ? Math.min(12, Math.max(0, sig - 1 - Math.floor(Math.log10(a)))) : 0);
+
 // Smallest number of decimals that shows `step` exactly (d3's precisionFixed).
 export function precisionFor(step) {
   if (!Number.isFinite(step) || step === 0) return 0;
   const s = Math.abs(step);
-  for (let d = 0; d <= 10; d++) {
-    if (Math.abs(Math.round(s * 10 ** d) - s * 10 ** d) < 1e-6 * 10 ** d) return d;
+  for (let d = 0; d <= 12; d++) {
+    const x = s * 10 ** d;
+    if (Math.abs(Math.round(x) - x) < 1e-9 * Math.max(1, x)) return d;
   }
-  return 10;
+  return 12;
 }
 
 function compactParts(v, loc) {
@@ -71,7 +86,7 @@ function compact(v, decimals, loc) {
 const SI = ['y', 'z', 'a', 'f', 'p', 'n', 'µ', 'm', '', 'k', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y'];
 
 function parseD3(fmt) {
-  const m = /^(?:(.)?([<>=^]))?([+\-( ])?([$#])?(0)?(\d+)?(,)?(\.\d+)?(~)?([a-z%])?$/i.exec(fmt);
+  const m = /^(?:(.)?([<>=^]))?([+\-( ])?([$#])?(0)?(\d+)?(,)?(\.\d+)?(~)?([cdefgnprs%])?$/.exec(fmt);
   if (!m) return null;
   return {
     sign: m[3] || '-',
@@ -86,9 +101,10 @@ function parseD3(fmt) {
 
 function d3Formatter(fmt, loc) {
   const p = parseD3(fmt);
-  if (!p) throw new Error(`Unknown format "${fmt}". Use a d3-format string like ",.0f", ".1%", "$,.2s" or a preset: compact, integer, percent, year.`);
-  const { type, comma, trim, symbol, sign } = p;
-  let precision = p.precision;
+  if (!p) throw new SpecError(`Unknown format "${fmt}".`, 'Use a d3-format string like ",.0f", ".1%", "$,.2s" or a preset: compact, integer, number, percent, points, currency, year.');
+  const { trim, symbol, sign, precision } = p;
+  const type = p.type === 'n' ? 'g' : p.type;
+  const comma = p.comma || p.type === 'n';
   return (v) => {
     if (v == null || !Number.isFinite(+v)) return '';
     v = +v;
@@ -108,29 +124,29 @@ function d3Formatter(fmt, loc) {
         break;
       case 'p': {
         const s = Math.abs(v * 100).toPrecision(precision ?? 6);
-        body = trim ? String(+s) : s;
+        body = localize(trim ? String(+s) : s, comma, loc);
         suffix = '%';
         break;
       }
       case 's': {
-        const a = Math.abs(v);
-        const e = a === 0 ? 0 : Math.max(-8, Math.min(8, Math.floor(Math.log10(a) / 3)));
-        const x = a / 10 ** (e * 3);
-        let s = x.toPrecision(precision ?? 6);
+        // round to the significant digits first, then pick the SI prefix: 0.5 is 500m, 999.7 is 1.00k
+        const p = Math.max(1, precision ?? 6);
+        const r = +Math.abs(v).toPrecision(p);
+        const e = r === 0 ? 0 : Math.max(-8, Math.min(8, Math.floor(Math.log10(r) / 3)));
+        const x = e >= 0 ? r / 10 ** (e * 3) : r * 10 ** (-e * 3);
+        const intDigits = x >= 1 ? Math.floor(Math.log10(x)) + 1 : 1;
+        let s = p >= intDigits ? x.toFixed(p - intDigits) : String(Math.round(x));
         if (trim || precision == null) s = String(+s);
-        if (+s >= 1000 && e < 8) {
-          s = String(+(x / 1000).toPrecision(precision ?? 6));
-          body = s + SI[e + 9];
-        } else body = s + SI[e + 8];
+        body = localize(s, false, loc) + SI[e + 8];
         break;
       }
       case 'e':
-        body = Math.abs(v).toExponential(precision ?? 6);
+        body = localize(Math.abs(v).toExponential(precision ?? 6), false, loc);
         break;
       case 'g':
       case 'r': {
         const s = Math.abs(v).toPrecision(precision ?? 6);
-        body = trim ? String(+s) : s;
+        body = localize(trim ? String(+s) : s, comma, loc);
         break;
       }
       case 'c':
@@ -139,7 +155,7 @@ function d3Formatter(fmt, loc) {
       default: {
         // no type: like g with trimming, plus optional grouping
         const s = precision != null ? String(+Math.abs(v).toPrecision(precision)) : String(Math.abs(v));
-        body = comma && !s.includes('e') ? (() => { const [i, f] = s.split('.'); return groupDigits(i, loc.group) + (f ? loc.decimal + f : ''); })() : s.replace('.', loc.decimal);
+        body = localize(s, comma, loc);
       }
     }
     const isZero = !/[1-9]/.test(body);
@@ -163,6 +179,9 @@ export function makeFormat(fmt, ctx = {}) {
     prefix = fmt.prefix ?? '';
     suffix = fmt.suffix ?? '';
     decimals = fmt.decimals ?? null;
+    if (decimals != null && !(Number.isInteger(decimals) && decimals >= 0 && decimals <= 12)) {
+      throw new SpecError(`"decimals" must be a whole number from 0 to 12, got ${JSON.stringify(fmt.decimals)}.`);
+    }
     base = fmt.format ?? (fmt.currency ? 'currency' : undefined);
     if (fmt.currency && typeof fmt.currency === 'string' && fmt.currency.length === 3) {
       try {
@@ -182,58 +201,64 @@ export function makeFormat(fmt, ctx = {}) {
 
   const ticks = ctx.ticks;
   const step = ctx.step ?? (ticks && ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : null);
-  const maxAbs = ticks && ticks.length ? Math.max(...ticks.map((t) => Math.abs(t))) : null;
+  const maxAbs = ticks && ticks.length ? ticks.reduce((m, t) => Math.max(m, Math.abs(t)), 0) : null;
 
   if (base == null || base === 'auto') {
     if (ctx.year) return wrapFix((v) => String(Math.round(v)));
     if (ctx.kind === 'tick' && ticks) {
       // compact ticks from a million (1.5M); Chinese, Japanese and Korean count in 万/만 from 10,000
+      // Every tick uses the unit of the largest one, so an axis reads 0.2M ... 1.2M, not 200K ... 1.2M.
       if (maxAbs >= 1e6 || (['ko', 'ja', 'zh'].includes(loc.lang) && maxAbs >= 1e4)) {
-        const [, , unit] = compactParts(maxAbs, loc);
-        const d = decimals ?? precisionFor(step / unit);
-        return wrapFix((v) => (v === 0 ? '0' : compact(v, Math.min(d, 2), loc)));
+        const [, sym, unit] = compactParts(maxAbs, loc);
+        const d = Math.min(decimals ?? precisionFor(step / unit), 2);
+        return wrapFix((v) => (v === 0 ? '0' : signed(v, fixed(v / unit, d, { grouping: true, loc }) + sym)));
       }
       const d = decimals ?? precisionFor(step);
-      return wrapFix((v) => (v < 0 ? '−' : '') + fixed(v, d, { grouping: true, loc }));
+      return wrapFix((v) => signed(v, fixed(v, d, { grouping: true, loc })));
     }
-    // value labels
+    // value labels: two significant digits below 1, so 0.0004 is not printed as 0
     return wrapFix((v) => {
       const a = Math.abs(v);
-      if (a >= 1e6) return (v < 0 ? '−' : '') + compact(a, decimals, loc);
-      const d = decimals ?? (Number.isInteger(v) || a >= 1e4 ? 0 : a < 1 ? 2 : 1);
-      return (v < 0 ? '−' : '') + fixed(v, d, { grouping: true, trim: decimals == null, loc });
+      if (a >= 1e6) return signed(v, compact(a, decimals, loc));
+      const d = decimals ?? (Number.isInteger(v) || a >= 1e4 ? 0 : a < 1 ? Math.max(2, smallDecimals(a, 2)) : 1);
+      return signed(v, fixed(v, d, { grouping: true, trim: decimals == null, loc }));
     });
   }
 
   if (typeof base === 'string') {
     const name = base.toLowerCase();
     if (name === 'compact') {
-      return wrapFix((v) => (v < 0 ? '−' : '') + (Math.abs(v) < 1e3 && loc.lang === 'en' ? fixed(Math.abs(v), decimals ?? (Number.isInteger(v) ? 0 : 1), { grouping: true, trim: decimals == null, loc }) : compact(Math.abs(v), decimals, loc)));
+      return wrapFix((v) => signed(v, Math.abs(v) < 1e3 && loc.lang === 'en' ? fixed(Math.abs(v), decimals ?? (Number.isInteger(v) ? 0 : Math.max(1, smallDecimals(Math.abs(v), 1))), { grouping: true, trim: decimals == null, loc }) : compact(Math.abs(v), decimals, loc)));
     }
-    if (name === 'integer' || name === 'int') return wrapFix((v) => (v < 0 ? '−' : '') + fixed(Math.round(Math.abs(v)), 0, { grouping: true, loc }));
+    if (name === 'integer' || name === 'int') return wrapFix((v) => signed(v, fixed(Math.round(Math.abs(v)), 0, { grouping: true, loc })));
     if (name === 'year') return wrapFix((v) => String(Math.round(v)));
+    // one decimal, or one significant digit below 1 (0.04, not 0.0)
+    const plain = (a) => (Number.isInteger(a) ? 0 : a < 1 ? Math.max(1, smallDecimals(a, 1)) : 1);
     if (name === 'number' || name === 'decimal') {
-      return wrapFix((v) => (v < 0 ? '−' : '') + fixed(Math.abs(v), decimals ?? (step != null ? precisionFor(step) : Number.isInteger(v) ? 0 : 1), { grouping: true, loc }));
+      return wrapFix((v) => signed(v, fixed(Math.abs(v), decimals ?? (step != null ? precisionFor(step) : plain(Math.abs(v))), { grouping: true, loc })));
     }
     if (name === 'percent') {
       // values are fractions (0.25 -> 25%)
-      return wrapFix((v) => (v < 0 ? '−' : '') + fixed(Math.abs(v) * 100, decimals ?? (step != null ? precisionFor(step * 100) : 0), { grouping: true, loc }) + '%');
+      return wrapFix((v) => {
+        const pct = Math.abs(v) * 100;
+        return signed(v, fixed(pct, decimals ?? (step != null ? precisionFor(step * 100) : pct >= 1 ? 0 : smallDecimals(pct, 1)), { grouping: true, loc }) + '%');
+      });
     }
     if (name === 'points' || name === 'pct' || name === 'percent-points') {
       // values already in percent (25 -> 25%)
-      return wrapFix((v) => (v < 0 ? '−' : '') + fixed(Math.abs(v), decimals ?? (step != null ? precisionFor(step) : Number.isInteger(v) ? 0 : 1), { grouping: true, loc }) + '%');
+      return wrapFix((v) => signed(v, fixed(Math.abs(v), decimals ?? (step != null ? precisionFor(step) : plain(Math.abs(v))), { grouping: true, loc }) + '%'));
     }
     if (name === 'currency') {
       const sym = prefix ? '' : loc.currency;
       return wrapFix((v) => {
         const a = Math.abs(v);
         const s = a >= 1e6 ? compact(a, decimals, loc) : fixed(a, decimals ?? (Number.isInteger(v) || a >= 1e4 ? 0 : 2), { grouping: true, loc });
-        return (v < 0 ? '−' : '') + sym + s;
+        return signed(v, sym + s);
       });
     }
     return wrapFix(d3Formatter(base, loc));
   }
-  throw new Error(`Unsupported format: ${JSON.stringify(fmt)}`);
+  throw new SpecError(`Unsupported format: ${JSON.stringify(fmt)}.`, 'Use a d3-format string such as ",.0f", a preset name, or { "format": "percent", "decimals": 1 }.');
 }
 
 // ---------------- Dates ----------------

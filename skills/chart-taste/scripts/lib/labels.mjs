@@ -10,7 +10,9 @@ export function dodge(items, { min = -Infinity, max = Infinity } = {}) {
     c.top = Math.max(min, Math.min(max - c.height, wanted - c.height / 2));
   };
   clusters.forEach(place);
-  for (let guard = 0; guard < 500; guard++) {
+  // Each pass merges two neighbours, so n - 1 passes always suffice. A stack taller than
+  // max - min starts at min and runs past max: callers make room for their labels first.
+  for (let guard = 0; guard < sorted.length; guard++) {
     let merged = false;
     for (let k = 0; k < clusters.length - 1; k++) {
       const a = clusters[k], b = clusters[k + 1];

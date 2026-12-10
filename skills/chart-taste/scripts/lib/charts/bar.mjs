@@ -3,10 +3,11 @@
 import { g, rect, text, textLines, bar as barPath, line } from '../svg.mjs';
 import { measure, wrap, truncate } from '../text.mjs';
 import { band, linear, niceDomain } from '../scales.mjs';
-import { axisSpec, asList, assignColors, highlightSet, formatter, periodFormatter, standardLayout, tip, barContextColor } from '../chartkit.mjs';
+import { axisSpec, asList, assignColors, highlightSet, formatter, periodFormatter, standardLayout, tip, barContextColor, extent, orderBy, warnUnmatchedHighlight } from '../chartkit.mjs';
 import { yTickLabels, yAxisWidth, drawYAxis, drawXValueAxis, xAxisHeight, unitOnMax } from '../axes.mjs';
 import { drawAnnotations } from '../annotate.mjs';
-import { SpecError, resolveField, column as colInfo } from '../data.mjs';
+import { SpecError, resolveField, column as colInfo, parseDate } from '../data.mjs';
+import { resolveColor } from '../theme.mjs';
 import { textOn, mix } from '../color.mjs';
 
 // Figure out which field holds categories and which holds values.
@@ -86,25 +87,37 @@ export function renderBars(ctx, { horizontal }) {
   const nSeries = seriesNames.length;
   const multi = nSeries > 1;
   const val = (c, s) => cell.get(`${c}\u0000${s}`) ?? null;
-  const total = (c) => seriesNames.reduce((a, s) => a + Math.max(0, val(c, s) ?? 0), 0);
+  // net sum: a stack with negative parts is labeled and sorted by what its parts add up to
+  const total = (c) => seriesNames.reduce((a, s) => a + (val(c, s) ?? 0), 0);
+  // Date categories are timestamps. "highlight", "sort" and "colors" name them as written in
+  // the data ("2024-03"), so compare parsed dates.
+  const isDate = catCol.type === 'date';
+  const catKey = (v) => (isDate ? String(parseDate(v, { allowYear: true }) ?? v) : String(v));
+  const catName = (c) => (isDate ? new Date(c).toISOString().slice(0, 10) : String(c));
+  if (stackMode === 'normalize') {
+    for (const c of cats) for (const s of seriesNames) {
+      if (val(c, s) < 0) throw new SpecError(`A 100% stack needs values of zero or more; "${s}" is ${val(c, s)} for "${catName(c)}".`, 'Use "stack": true to stack negative values below zero, or leave the negative values out.');
+    }
+  }
 
-  // sorting
+  // sorting: nominal bars by value, dates and years in time order, otherwise as given
   const nominal = catCol.type === 'string' && !catCol.year;
-  let sort = spec.sort ?? (nominal && horizontal ? 'desc' : 'none');
+  let sort = spec.sort ?? (nominal && horizontal ? 'desc' : isDate || catCol.year ? 'time' : 'none');
   if (sort === true) sort = 'desc';
   if (sort === 'desc' || sort === 'asc') {
     const key = (c) => (multi ? (stackMode === 'group' ? val(c, seriesNames[seriesNames.length - 1]) ?? 0 : total(c)) : val(c, seriesNames[0]) ?? 0);
     cats.sort((a, b) => (sort === 'desc' ? key(b) - key(a) : key(a) - key(b)));
-  } else if (Array.isArray(sort)) {
-    const order = sort.map(String);
-    cats.sort((a, b) => (order.indexOf(String(a)) + 1 || 999) - (order.indexOf(String(b)) + 1 || 999));
-  }
+  } else if (sort === 'time') cats.sort((a, b) => Number(a) - Number(b));
+  else if (Array.isArray(sort)) orderBy(cats, sort.map(catKey));
   if (spec.limit && cats.length > spec.limit) cats.splice(spec.limit);
 
   // colors
-  const hl = highlightSet(spec);
+  const hl = new Set([...highlightSet(spec)].map(catKey));
   const catHighlight = !multi && cats.some((c) => hl.has(String(c)));
-  const seriesColors = assignColors(seriesNames, ctx, { contextWhenHighlight: true, quiet: catHighlight || !multi });
+  const seriesColors = assignColors(seriesNames, ctx, { contextWhenHighlight: true, quiet: true });
+  if (!catHighlight && !seriesNames.some((s) => highlightSet(spec).has(s))) warnUnmatchedHighlight(ctx, multi ? seriesNames : cats.map(catName));
+  const catColors = new Map();
+  if (!multi && spec.colors) for (const [k, v] of Object.entries(spec.colors)) catColors.set(catKey(k), resolveColor(v, theme));
   const ctxBar = barContextColor(theme);
   // gray series alternate two tones when stacked, so neighbouring gray segments stay apart
   const ctxTone = new Map();
@@ -112,15 +125,11 @@ export function renderBars(ctx, { horizontal }) {
   for (const s of seriesNames) if (seriesColors.get(s).role === 'context') ctxTone.set(s, stackMode !== 'group' && ci++ % 2 ? mix(ctxBar, theme.bg, 0.45) : ctxBar);
   const colorFor = (c, s) => {
     if (catHighlight) return hl.has(String(c)) ? theme.accent : ctxBar;
-    if (!multi && spec.colors && spec.colors[String(c)]) return seriesColors.get(s).color;
+    if (catColors.get(String(c))) return catColors.get(String(c));
     if (!multi && spec.colorBySign) return (val(c, s) ?? 0) < 0 ? theme.palette[1] : theme.palette[0];
     const sc = seriesColors.get(s);
     return sc.role === 'context' ? ctxTone.get(s) ?? ctxBar : sc.color;
   };
-  if (!multi && spec.colors) {
-    // per-category explicit colors
-    for (const c of cats) if (spec.colors[String(c)] != null) seriesColors.set(`__cat_${c}`, { color: spec.colors[String(c)] });
-  }
 
   // value domain
   let lo = 0, hi = 0;
@@ -189,7 +198,7 @@ export function renderBars(ctx, { horizontal }) {
     const maxLines = 2;
     let lines = cats.map((c) => wrap(catLabel(c), Math.max(step0 * 0.98, 24 * ts.s), ts.tick, 400, maxLines));
     let every = 1;
-    const widest = Math.max(...lines.map((ls) => Math.max(...ls.map((l) => measure(l, ts.tick)))));
+    const widest = extent(lines.map((ls) => Math.max(...ls.map((l) => measure(l, ts.tick)))))[1];
     if (widest > step0 * 0.98) {
       every = Math.ceil((widest + 10 * ts.s) / step0);
       lines = cats.map((c) => [truncate(catLabel(c), step0 * every * 0.95, ts.tick)]);
@@ -210,6 +219,8 @@ export function renderBars(ctx, { horizontal }) {
     const r = 2 * ts.s;
     const gap = 2 * ts.s;
     const cap = multi && stackMode === 'group' ? 30 * ts.s : 64 * ts.s;
+    // a label under a negative bar that would run into the category labels goes to the other end
+    const below = (yEnd, other) => (yEnd + ts.value * 1.05 <= plot.y + plot.h ? yEnd + ts.value * 1.05 : other);
     for (const c of cats) {
       const x0 = xb(String(c));
       const bw = xb.bandwidth;
@@ -224,7 +235,7 @@ export function renderBars(ctx, { horizontal }) {
             const fill = colorFor(c, s);
             marks.push(barPath(x, Math.min(y0, y1), inner, Math.abs(y1 - y0), r, v >= 0 ? 'up' : 'down', { fill, class: 'ct-bar', ...tip(`${catLabel(c)}${multi ? ` · ${labelsMap[s] ?? s}` : ''}: ${valueFmt(v)}`) }));
             if (showValues && (!multi || inner >= measure(valueFmt(v), ts.value * 0.9) * 0.9)) {
-              const ty = v >= 0 ? y1 - 5 * ts.s : y1 + ts.value * 1.05;
+              const ty = v >= 0 ? y1 - 5 * ts.s : below(y1, y0 - 5 * ts.s);
               const hlCat = catHighlight && hl.has(String(c));
               vlabels.push(text(x + inner / 2, ty, valueFmt(v), { fill: hlCat ? theme.ink : theme.ink2, fontWeight: hlCat ? 700 : 500, fontSize: multi ? ts.value * 0.9 : ts.value, textAnchor: 'middle', class: 'ct-value ct-num' }));
             }
@@ -253,7 +264,7 @@ export function renderBars(ctx, { horizontal }) {
             vlabels.push(text(x + inner / 2, (yA + yB) / 2, valueFmt(v), { fill: textOn(fill), fontSize: ts.value * 0.9, fontWeight: 600, textAnchor: 'middle', dominantBaseline: 'central', class: 'ct-value ct-num' }));
           }
         });
-        if (showValues && stackMode === 'stack') vlabels.push(text(x + inner / 2, ys(pos) - 5 * ts.s, valueFmt(tot), { fill: theme.ink2, fontWeight: 600, fontSize: ts.value, textAnchor: 'middle', class: 'ct-value ct-num' }));
+        if (showValues && stackMode === 'stack') vlabels.push(text(x + inner / 2, tot >= 0 ? ys(pos) - 5 * ts.s : below(ys(neg), ys(pos) - 5 * ts.s), valueFmt(tot), { fill: theme.ink2, fontWeight: 600, fontSize: ts.value, textAnchor: 'middle', class: 'ct-value ct-num' }));
       }
     }
     parts.push(g({ class: 'ct-marks' }, marks));
@@ -289,8 +300,8 @@ export function renderBars(ctx, { horizontal }) {
     const inner = ctx.size.width - 2 * typeScaleLeftPad();
     const maxCatW = inner * 0.36;
     const catLines = cats.map((c) => wrap(catLabel(c), maxCatW, ts.label, 400, 2));
-    const catW = Math.min(maxCatW, Math.max(...catLines.map((ls) => Math.max(...ls.map((l) => measure(l, ts.label, 600)))))) + 10 * ts.s;
-    const valueW = showValues && !inside ? Math.max(...cats.flatMap((c) => (stackMode === 'stack' ? [valueFmt(total(c))] : stackMode === 'normalize' ? [] : seriesNames.map((s) => (val(c, s) == null ? '' : valueFmt(val(c, s)))))).map((t) => measure(t, ts.value, 600)), 0) + 8 * ts.s : 0;
+    const catW = Math.min(maxCatW, extent(catLines.map((ls) => Math.max(...ls.map((l) => measure(l, ts.label, 600)))))[1]) + 10 * ts.s;
+    const valueW = showValues && !inside ? Math.max(extent(cats.flatMap((c) => (stackMode === 'stack' ? [valueFmt(total(c))] : stackMode === 'normalize' ? [] : seriesNames.map((s) => (val(c, s) == null ? '' : valueFmt(val(c, s)))))).map((t) => measure(t, ts.value, 600)))[1], 0) + 8 * ts.s : 0;
     const negW = domain[0] < 0 && showValues ? valueW : 0;
     const bottom = showAxis ? 26 * ts.s : 4 * ts.s;
     const { frame, plot, width, height } = standardLayout(ctx, {
@@ -335,23 +346,26 @@ export function renderBars(ctx, { horizontal }) {
       } else {
         const y = yTop + (bh - actualThick) / 2;
         const tot = total(c);
-        let pos = 0;
+        // positive parts stack right from zero, negative parts left, as in columns
+        let pos = 0, neg = 0;
         seriesNames.forEach((s, si) => {
           let v = val(c, s);
-          if (v == null || v <= 0) return;
+          if (v == null || v === 0) return;
           if (stackMode === 'normalize') v = tot ? v / tot : 0;
-          const xA = xsc(pos), xB = xsc(pos + v);
-          pos += v;
-          const isLast = seriesNames.slice(si + 1).every((s2) => !(val(c, s2) > 0));
+          const base = v > 0 ? pos : neg;
+          if (v > 0) pos += v;
+          else neg += v;
+          const xA = xsc(Math.min(base, base + v)), xB = xsc(Math.max(base, base + v));
+          const isLast = seriesNames.slice(si + 1).every((s2) => !(Math.sign(val(c, s2) ?? 0) === Math.sign(v)));
           const w = xB - xA - (isLast ? 0 : gap);
           const fill = colorFor(c, s);
-          marks.push(barPath(xA, y, Math.max(0.5, w), actualThick, isLast ? r : 0, 'right', { fill, class: 'ct-bar', ...tip(`${catLabel(c)} · ${labelsMap[s] ?? s}: ${stackMode === 'normalize' ? valueFmt(v) : valueFmt(val(c, s))}`) }));
+          marks.push(barPath(v > 0 || isLast ? xA : xA + gap, y, Math.max(0.5, w), actualThick, isLast ? r : 0, v > 0 ? 'right' : 'left', { fill, class: 'ct-bar', ...tip(`${catLabel(c)} · ${labelsMap[s] ?? s}: ${stackMode === 'normalize' ? valueFmt(v) : valueFmt(val(c, s))}`) }));
           const t = valueFmt(stackMode === 'normalize' ? v : val(c, s));
           if ((stackMode === 'normalize' || inside) && w > measure(t, ts.value * 0.92, 600) + 10 * ts.s && actualThick >= ts.value * 1.1) {
-            texts.push(text(xA + 6 * ts.s, y + actualThick / 2, t, { fill: textOn(fill), fontSize: ts.value * 0.92, fontWeight: 600, dominantBaseline: 'central', class: 'ct-value ct-num' }));
+            texts.push(text((v > 0 || isLast ? xA : xA + gap) + 6 * ts.s, y + actualThick / 2, t, { fill: textOn(fill), fontSize: ts.value * 0.92, fontWeight: 600, dominantBaseline: 'central', class: 'ct-value ct-num' }));
           }
         });
-        if (showValues && stackMode === 'stack') texts.push(text(xsc(pos) + 6 * ts.s, y + actualThick / 2, valueFmt(tot), { fill: theme.ink2, fontSize: ts.value, fontWeight: 600, dominantBaseline: 'central', class: 'ct-value ct-num' }));
+        if (showValues && stackMode === 'stack') texts.push(text(tot >= 0 ? xsc(pos) + 6 * ts.s : xsc(neg) - 6 * ts.s, y + actualThick / 2, valueFmt(tot), { fill: theme.ink2, fontSize: ts.value, fontWeight: 600, textAnchor: tot >= 0 ? null : 'end', dominantBaseline: 'central', class: 'ct-value ct-num' }));
       }
     }
     if (!showAxis || !tickVals.includes(0)) parts.push(line(xsc(Math.max(domain[0], 0)), plot.y - 2 * ts.s, xsc(Math.max(domain[0], 0)), plot.y + plot.h + 2 * ts.s, { stroke: theme.axis, strokeWidth: 1.25 * ts.s, class: 'ct-baseline' }));
@@ -360,9 +374,13 @@ export function renderBars(ctx, { horizontal }) {
     parts.push(drawAnnotations(ctx, { xScale: xsc, yScale: null, xKind: 'linear', plot, project: (a) => {
       const c = cats.find((q) => String(q) === String(a.category ?? a.y ?? a.x));
       if (c == null) return null;
-      const v = a.value ?? (multi ? total(c) : val(c, seriesNames[0]));
-      const t = valueFmt(v);
-      return [xsc(v ?? 0) + (showValues ? measure(t, ts.value, 600) + 12 * ts.s : 4 * ts.s), yb.center(String(c))];
+      // a stack is annotated past its right end, and past its total when that is printed there
+      const stacked = multi && stackMode !== 'group';
+      const end = stackMode === 'normalize' ? 1 : seriesNames.reduce((acc, s) => acc + Math.max(0, val(c, s) ?? 0), 0);
+      const v = a.value ?? (stacked ? end : multi ? total(c) : val(c, seriesNames[0]));
+      const t = valueFmt(stacked && a.value == null ? total(c) : v);
+      const labeled = showValues && !(stacked && (stackMode === 'normalize' || total(c) < 0));
+      return [xsc(v ?? 0) + (labeled ? measure(t, ts.value, 600) + 12 * ts.s : 4 * ts.s), yb.center(String(c))];
     } }, 'over'));
     return { body: g({ class: 'ct-plot' }, parts), frame, plot, width, height };
   }

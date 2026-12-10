@@ -1,9 +1,9 @@
 // Line chart (also area via options). Direct end labels instead of a legend, highlight + gray
 // context, optional points, step curves, log scale, annotations.
-import { g, path, circle, text, rect, linePath, areaPath, line as svgLine } from '../svg.mjs';
-import { measure } from '../text.mjs';
+import { g, path, circle, text, textLines, rect, linePath, areaPath, line as svgLine } from '../svg.mjs';
+import { measure, wrap } from '../text.mjs';
 import { linear, logScale, niceDomain, niceLogDomain, timeScale, point as pointScale } from '../scales.mjs';
-import { axisSpec, inferX, xKindOf, shapeSeries, assignColors, formatter, formatX, standardLayout, tip } from '../chartkit.mjs';
+import { axisSpec, inferX, xKindOf, shapeSeries, assignColors, formatter, formatX, standardLayout, tip, extent, specTime, checkLogAxis, runsOf } from '../chartkit.mjs';
 import { yTickLabels, yAxisWidth, drawYAxis, continuousXTicks, drawContinuousAxisX, xAxisHeight, drawBandAxisX } from '../axes.mjs';
 import { dodge } from '../labels.mjs';
 import { drawAnnotations } from '../annotate.mjs';
@@ -27,6 +27,10 @@ export function renderLine(ctx, opts = {}) {
 
   // stacking
   if (stacked) {
+    for (const s of series) {
+      const v = s.values.find((q) => q.y != null && q.y < 0);
+      if (v) throw new SpecError(`Stacked areas need values of zero or more; "${s.label}" has ${v.y}.`, 'Drop "stack" to draw lines, or use a stacked "column" chart, which stacks negative values below zero.');
+    }
     const xsAll = [...new Set(series.flatMap((s) => s.values.map((v) => v.x)))].sort((a, b) => (xKind === 'point' ? 0 : a - b));
     const totals = new Map(xsAll.map((x) => [x, 0]));
     if (normalize) for (const s of series) for (const v of s.values) totals.set(v.x, totals.get(v.x) + Math.max(0, v.y ?? 0));
@@ -50,12 +54,14 @@ export function renderLine(ctx, opts = {}) {
   // y domain
   const allY = series.flatMap((s) => s.values.flatMap((v) => (v.y0 != null ? [v.y, v.y0] : [v.y]))).filter((v) => v != null);
   if (!allY.length) throw new SpecError('All y values are empty.');
-  let yMin = ys.min ?? Math.min(...allY), yMax = ys.max ?? Math.max(...allY);
+  const [allYMin, allYMax] = extent(allY);
+  let yMin = ys.min ?? allYMin, yMax = ys.max ?? allYMax;
   for (const a of ctx.annotationsY || []) {
     yMin = Math.min(yMin, a);
     yMax = Math.max(yMax, a);
   }
   const log = ys.log || ys.scale === 'log';
+  if (log) checkLogAxis(allY, ys, 'y');
   const wantZero = ys.zero ?? (area || (yMin >= 0 && yMin <= yMax * 0.4) || (yMax <= 0));
   if (!log && wantZero) {
     yMin = Math.min(0, yMin);
@@ -86,7 +92,10 @@ export function renderLine(ctx, opts = {}) {
   };
   const useEnd = labelMode !== 'none' && labelMode !== 'legend' && series.length <= 12;
   const endWeights = (s) => (s.role === 'highlight' ? 700 : s.role === 'context' ? 400 : 600);
-  const endWidth = useEnd ? Math.min(ctx.size.width * 0.32, Math.max(...series.map((s) => measure(endLabelText(s), ts.label, endWeights(s))))) + 12 * ts.s : 0;
+  // a label wider than the margin allows wraps to a second line, then ends in "…"
+  const endMax = ctx.size.width * 0.32;
+  const endLines = new Map(useEnd ? series.map((s) => [s, wrap(endLabelText(s), endMax, ts.label, endWeights(s), 2)]) : []);
+  const endWidth = useEnd ? Math.min(endMax, extent(series.map((s) => Math.max(0, ...endLines.get(s).map((l) => measure(l, ts.label, endWeights(s))))))[1]) + 12 * ts.s : 0;
   const legend = !useEnd && series.length > 1 && labelMode !== 'none' ? { items: series.filter((s) => s.role !== 'context').map((s) => ({ label: s.label, color: s.color })), swatch: area ? 'square' : 'line' } : null;
 
   // x scale + axis lines (measured with a provisional width)
@@ -94,10 +103,11 @@ export function renderLine(ctx, opts = {}) {
   const allX = series.flatMap((s) => s.values.map((v) => v.x));
   const leftW = yAxisWidth(yLabels, ts);
   const provisional = standardLayout(ctx, { legend, margin: { left: leftW, right: endWidth, bottom: 40 * ts.s } });
+  const [allXMin, allXMax] = xKind === 'point' ? [0, 1] : extent(allX);
+  const lo = xs.min != null ? (xKind === 'time' ? specTime(xs.min, 'x.min') : xs.min) : allXMin;
+  const hi = xs.max != null ? (xKind === 'time' ? specTime(xs.max, 'x.max') : xs.max) : allXMax;
   const makeX = (plot) => {
     if (xKind === 'point') return pointScale(pointDomain, [plot.x, plot.x + plot.w], { padding: 0.3 });
-    const lo = xs.min != null ? (xKind === 'time' ? Date.parse(xs.min) : xs.min) : Math.min(...allX);
-    const hi = xs.max != null ? (xKind === 'time' ? Date.parse(xs.max) : xs.max) : Math.max(...allX);
     return xKind === 'time' ? timeScale([lo, hi], [plot.x, plot.x + plot.w]) : linear([lo, hi === lo ? lo + 1 : hi], [plot.x, plot.x + plot.w]);
   };
   const tickInfo = (plot, xScale) =>
@@ -136,11 +146,14 @@ export function renderLine(ctx, opts = {}) {
   if (area) {
     // areas first (stacked: draw in series order so lower layers sit under)
     for (const s of stacked ? series : order) {
-      const upper = s.values.filter((v) => v.y != null).map((v) => [X(v.x), yScale(v.y)]);
-      const lower = s.values.filter((v) => v.y != null).map((v) => [X(v.x), yScale(stacked ? v.y0 : Math.max(yDomain[0], 0))]);
       const fillOpacity = stacked ? (s.role === 'context' ? 0.5 : 0.88) : series.length === 1 ? 0.16 : 0.12;
-      marks.push(path(areaPath(upper, lower), { fill: s.color, fillOpacity, class: 'ct-area' }));
-      if (stacked) marks.push(path(linePath(upper), { fill: 'none', stroke: theme.bg, strokeWidth: 1.25 * ts.s, strokeLinejoin: 'round' }));
+      // a missing value breaks the area like it breaks the line
+      for (const run of runsOf(s.values)) {
+        const upper = run.map((v) => [X(v.x), yScale(v.y)]);
+        const lower = run.map((v) => [X(v.x), yScale(stacked ? v.y0 : Math.max(yDomain[0], 0))]);
+        marks.push(path(areaPath(upper, lower), { fill: s.color, fillOpacity, class: 'ct-area' }));
+        if (stacked) marks.push(path(linePath(upper), { fill: 'none', stroke: theme.bg, strokeWidth: 1.25 * ts.s, strokeLinejoin: 'round' }));
+      }
     }
   }
   if (!stacked) {
@@ -171,7 +184,7 @@ export function renderLine(ctx, opts = {}) {
     const items = series.map((s) => {
       const lp = lastPoint(s);
       const yv = lp ? (stacked ? (lp.y + lp.y0) / 2 : lp.y) : null;
-      return { s, lp, y: yv == null ? plot.y : yScale(yv), h: lh };
+      return { s, lp, y: yv == null ? plot.y : yScale(yv), h: lh * Math.max(1, endLines.get(s).length) };
     });
     const ys2 = dodge(items, { min: plot.y - ts.label * 0.5, max: plot.y + plot.h + ts.label * 0.5 });
     const labels = [];
@@ -186,7 +199,9 @@ export function renderLine(ctx, opts = {}) {
         labels.push(path(`M${sx},${it.y}L${lx - 9 * ts.s},${it.y}L${lx - 3 * ts.s},${ys2[i]}`.replace(/(\d+\.\d{3,})/g, (m) => (+m).toFixed(2)), { fill: 'none', stroke: it.s.role === 'context' ? theme.context : theme.tick, strokeWidth: 1, strokeLinejoin: 'round' }));
       }
       const color = it.s.role === 'context' ? theme.contextInk : theme.labelInk(it.s.color);
-      labels.push(text(lx, ys2[i], endLabelText(it.s), { fill: color, fontSize: ts.label, fontWeight: endWeights(it.s), dominantBaseline: 'central', class: 'ct-endlabel ct-num' }));
+      const attrs = { fill: color, fontSize: ts.label, fontWeight: endWeights(it.s), dominantBaseline: 'central', class: 'ct-endlabel ct-num' };
+      const ls = endLines.get(it.s);
+      labels.push(ls.length > 1 ? textLines(lx, ys2[i] - ((ls.length - 1) * lh) / 2, ls, lh, attrs) : text(lx, ys2[i], endLabelText(it.s), attrs));
     });
     parts.push(g({ class: 'ct-endlabels' }, labels));
   }
@@ -196,13 +211,19 @@ export function renderLine(ctx, opts = {}) {
   if (xKind !== 'point') xsUnique.sort((a, b) => a - b);
   const hover = [];
   const showX = (x) => (xKind === 'time' ? xFmt(x) : String(xKind === 'point' ? x : xFmt(x)));
+  // each series' first point at an x, looked up once instead of a scan per x
+  const at = new Map(series.map((s) => {
+    const m = new Map();
+    for (const q of s.values) if (!m.has(q.x)) m.set(q.x, q);
+    return [s, m];
+  }));
   xsUnique.forEach((x, i) => {
     const px = X(x);
     const prev = i > 0 ? X(xsUnique[i - 1]) : plot.x;
     const next = i < xsUnique.length - 1 ? X(xsUnique[i + 1]) : plot.x + plot.w;
     const x0 = i > 0 ? (prev + px) / 2 : plot.x, x1 = i < xsUnique.length - 1 ? (px + next) / 2 : plot.x + plot.w;
     const vals = series.filter((s) => s.role !== 'context' || series.length <= 4).map((s) => {
-      const v = s.values.find((q) => q.x === x);
+      const v = at.get(s).get(x);
       if (!v || v.y == null) return null;
       return `${s.label}: ${valueFmt(stacked ? (normalize ? v.y - v.y0 : v.y - v.y0) : v.y)}`;
     }).filter(Boolean);
@@ -212,7 +233,7 @@ export function renderLine(ctx, opts = {}) {
   parts.push(drawAnnotations(ctx, { xScale, yScale, xKind, plot, yAt: (name, xv) => {
     const s = series.find((q) => String(q.name) === name || String(q.label) === name);
     if (!s) throw new SpecError(`Annotation series "${name}" not found.`, `Series: ${series.map((q) => q.name).join(', ')}`);
-    const xv2 = xKind === 'time' ? xs && typeof xv === 'string' ? Date.parse(xv) : xv : xKind === 'point' ? String(xv) : Number(xv);
+    const xv2 = xKind === 'time' ? specTime(xv, 'Annotation x') : xKind === 'point' ? String(xv) : Number(xv);
     const v = s.values.find((q) => q.x === xv2) || null;
     if (!v) throw new SpecError(`Annotation x ${JSON.stringify(xv)} not found in series "${name}".`);
     return v.y;
@@ -222,7 +243,7 @@ export function renderLine(ctx, opts = {}) {
   ctx.table = {
     columns: [xField, ...series.map((s) => String(s.label))],
     rows: xsUnique.map((x) => [showX(x), ...series.map((s) => {
-      const v = s.values.find((q) => q.x === x);
+      const v = at.get(s).get(x);
       return v && v.y != null ? valueFmt(stacked ? v.y - v.y0 : v.y) : '';
     })]),
   };

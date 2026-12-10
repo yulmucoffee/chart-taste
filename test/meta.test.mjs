@@ -36,8 +36,28 @@ test('SKILL.md frontmatter follows the Agent Skills format', () => {
 
 test('the type count in the docs is the real one', () => {
   const n = Object.keys(CHARTS).length;
-  assert.match(description, new RegExp(`\\b${n} chart types\\b`), 'SKILL.md description');
-  assert.match(json('.claude-plugin/plugin.json').description, new RegExp(`\\b${n} chart types\\b`), 'plugin description');
+  const said = new RegExp(`\\b${n} chart types\\b`);
+  assert.match(description, said, 'SKILL.md description');
+  assert.match(json('.claude-plugin/plugin.json').description, said, 'plugin description');
+  assert.match(json('.codex-plugin/plugin.json').interface.longDescription, said, 'Codex longDescription');
+  assert.match(read('CHANGELOG.md'), said, 'CHANGELOG.md');
+  const words = { 26: 'Twenty-six' };
+  assert.ok(words[n], `add the word for ${n} to test/meta.test.mjs`);
+  assert.match(read('README.md'), new RegExp(`^${words[n]} types, `, 'm'), 'README.md');
+  assert.match(read('README.ko.md'), new RegExp(`${n}가지`), 'README.ko.md');
+});
+
+test('every chart type is documented', () => {
+  const section = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
+  const spec = section(read('skills/chart-taste/references/spec.md'), '## Chart types', '## Warnings');
+  const headings = [...spec.matchAll(/^### (.+)$/gm)].map((m) => m[1]).join(', ');
+  const en = section(read('README.md'), '## Chart types', '## In your own code');
+  const ko = read('README.ko.md');
+  for (const type of Object.keys(CHARTS)) {
+    assert.match(headings, new RegExp(`(^|, )${type}(,|$)`), `### ${type} in references/spec.md`);
+    assert.ok(en.includes(`\`${type}\``), `${type} in the README chart types table`);
+    assert.ok(ko.includes(`\`${type}\``), `${type} in README.ko.md`);
+  }
 });
 
 test('every recipe is listed in SKILL.md and both READMEs', () => {
@@ -47,8 +67,9 @@ test('every recipe is listed in SKILL.md and both READMEs', () => {
     const lib = f.slice(0, -3);
     assert.ok(names[lib], `add ${lib} to the names in test/meta.test.mjs`);
     assert.ok(description.includes(names[lib]), `${names[lib]} in SKILL.md description`);
-    for (const doc of ['skills/chart-taste/SKILL.md', 'README.md', 'README.ko.md']) {
-      assert.ok(read(doc).includes(`recipes/${f}`) || doc.endsWith('SKILL.md'), `recipes/${f} linked from ${doc}`);
+    assert.ok(skill.includes(`\`${lib}\``), `\`${lib}\` in the recipes row of SKILL.md's reference table`);
+    for (const doc of ['README.md', 'README.ko.md']) {
+      assert.ok(read(doc).includes(`recipes/${f}`), `recipes/${f} linked from ${doc}`);
     }
   }
 });
@@ -56,8 +77,8 @@ test('every recipe is listed in SKILL.md and both READMEs', () => {
 test('files the docs point at exist', () => {
   for (const doc of ['README.md', 'README.ko.md', 'CONTRIBUTING.md', 'skills/chart-taste/SKILL.md']) {
     const base = path.dirname(path.join(root, doc));
-    for (const [, target] of read(doc).matchAll(/\]\(((?!https?:|#|mailto:)[^)\s]+)\)|src="((?!https?:)[^"]+)"/g)) {
-      if (!target) continue;
+    for (const [, link, src] of read(doc).matchAll(/\]\(((?!https?:|#|mailto:)[^)\s]+)\)|src="((?!https?:)[^"]+)"/g)) {
+      const target = link ?? src;
       assert.ok(fs.existsSync(path.resolve(base, target.split('#')[0])), `${doc} links to ${target}`);
     }
   }

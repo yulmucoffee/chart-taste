@@ -3,7 +3,7 @@
 import { g, text, line, bar as barPath } from '../svg.mjs';
 import { measure } from '../text.mjs';
 import { linear, niceDomain, tickStep } from '../scales.mjs';
-import { axisSpec, formatter, standardLayout, tip } from '../chartkit.mjs';
+import { axisSpec, formatter, standardLayout, tip, extent as valueExtent } from '../chartkit.mjs';
 import { yTickLabels, yAxisWidth, drawYAxis, drawContinuousAxisX, unitOnMax } from '../axes.mjs';
 import { drawAnnotations } from '../annotate.mjs';
 import { SpecError, resolveField, column as colInfo } from '../data.mjs';
@@ -15,9 +15,14 @@ export function quantile(sorted, p) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
 }
 
+// More bins than this are thinner than a pixel or two at any size, and too many to compute.
+const MAX_BINS = 200;
+
 export function binThresholds(values, { bins, binWidth, extent } = {}) {
   if (Array.isArray(bins)) return [...bins].map(Number).sort((a, b) => a - b);
-  const lo = extent?.[0] ?? Math.min(...values), hi = extent?.[1] ?? Math.max(...values);
+  if (binWidth != null && !(binWidth > 0)) throw new SpecError(`"binWidth" must be a number above zero, got ${JSON.stringify(binWidth)}.`, 'e.g. "binWidth": 10, or leave it out to choose bins automatically.');
+  const [min, max] = valueExtent(values);
+  const lo = extent?.[0] ?? min, hi = extent?.[1] ?? max;
   let step = binWidth;
   if (!step) {
     let n = typeof bins === 'number' ? bins : null;
@@ -32,6 +37,11 @@ export function binThresholds(values, { bins, binWidth, extent } = {}) {
   const start = Math.floor(lo / step + 1e-9) * step;
   let end = Math.ceil(hi / step - 1e-9) * step;
   if (end <= start) end = start + step;
+  const n = Math.round((end - start) / step);
+  if (!(n <= MAX_BINS)) {
+    throw new SpecError(`${binWidth ? `"binWidth": ${binWidth}` : `"bins": ${bins}`} makes ${Number.isFinite(n) ? n.toLocaleString('en-US') : 'too many'} bins between ${lo} and ${hi}; a histogram draws at most ${MAX_BINS}.`,
+      `Use a "binWidth" of at least ${+tickStep(lo, hi, MAX_BINS / 2).toPrecision(6)}, or set "bins" to a count such as 30.`);
+  }
   const out = [];
   for (let k = 0; start + k * step <= end + step * 1e-9; k++) out.push(+(start + k * step).toPrecision(12));
   return out;

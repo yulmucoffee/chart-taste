@@ -2,7 +2,7 @@
 // Few parts, sorted, small ones folded into "Other", direct labels instead of a legend where they fit.
 import { g, rect, text, path, arc, circle } from '../svg.mjs';
 import { measure, wrap, truncate } from '../text.mjs';
-import { formatter, standardLayout, tip, highlightSet, axisSpec } from '../chartkit.mjs';
+import { formatter, standardLayout, tip, highlightSet, axisSpec, extent, orderBy, warnUnmatchedHighlight } from '../chartkit.mjs';
 import { catValue } from './bar.mjs';
 import { dodge } from '../labels.mjs';
 import { textOn, mix } from '../color.mjs';
@@ -31,10 +31,7 @@ export function partsData(ctx, { maxParts = 6, sortDefault = 'desc' } = {}) {
   const sort = spec.sort ?? sortDefault;
   if (sort === 'desc' || sort === true) items.sort((a, b) => b.value - a.value);
   else if (sort === 'asc') items.sort((a, b) => a.value - b.value);
-  else if (Array.isArray(sort)) {
-    const order = sort.map(String);
-    items.sort((a, b) => (order.indexOf(a.name) + 1 || 999) - (order.indexOf(b.name) + 1 || 999));
-  }
+  else if (Array.isArray(sort)) orderBy(items, sort, (it) => it.name);
   const limit = spec.maxParts ?? spec.limit ?? maxParts;
   const hl = highlightSet(spec);
   if (items.length + (other ? 1 : 0) > limit) {
@@ -66,6 +63,7 @@ function partColors(ctx, items, { shadeContext = false } = {}) {
   let k = 0;
   const hlList = (Array.isArray(spec.highlight) ? spec.highlight : [spec.highlight]).map(String);
   const accentSeq = [theme.accent, ...theme.palette.filter((c) => c.toLowerCase() !== theme.accent.toLowerCase())];
+  if (!anyHl) warnUnmatchedHighlight(ctx, items.flatMap((it) => [it.name, ...(it.folded ?? []).map((f) => f.name)]));
   for (const it of items) {
     if (explicit[it.name] != null) it.color = resolveColor(explicit[it.name], theme);
     else if (it.isOther) it.color = anyHl ? mix(theme.context, theme.bg, 0.4) : theme.context;
@@ -98,21 +96,9 @@ export function renderDonut(ctx, { pie = false } = {}) {
   const fmt = formatter(ctx, axisSpec(spec.y ?? spec.value), vf, { kind: 'value' });
   const show = spec.show ?? spec.values ?? 'percent';
   const inner = ctx.size.width - 2 * ts.pad;
-  const labelMode = spec.labels ?? 'auto';
+  const labelMode = spec.labels === false ? 'none' : spec.labels ?? 'auto';
   const lab = items.map((it) => ({ name: it.name, val: valueText(ctx, it, show, fmt) }));
-  const labelW = Math.max(...lab.map((l) => Math.max(measure(l.name, ts.label, 600), measure(l.val, ts.label, 400, { tabular: true })))) + 4 * ts.s;
-  const useLegend = labelMode === 'legend' || (labelMode === 'auto' && inner - 2 * (labelW + 30 * ts.s) < 150 * ts.s);
-  const R = Math.min(useLegend ? inner / 2 : (inner - 2 * (labelW + 30 * ts.s)) / 2, (spec.radius ?? 150) * ts.s);
-  const legend = useLegend ? { items: items.map((it, i) => ({ label: `${it.name} ${lab[i].val}`, color: it.color })), swatch: 'square' } : null;
-  const { frame, plot, width, height } = standardLayout(ctx, {
-    legend,
-    margin: { top: 10 * ts.s, bottom: 10 * ts.s },
-    preferredPlotHeight: () => 2 * R + (useLegend ? 0 : 16 * ts.s),
-  });
-  const cx = plot.x + plot.w / 2, cy = plot.y + plot.h / 2;
-  const r1 = Math.min(R, plot.h / 2 - (useLegend ? 0 : 8 * ts.s));
-  const r0 = pie ? 0 : r1 * (spec.innerRadius ?? 0.6);
-  const parts = [];
+  const labelW = extent(lab.map((l) => Math.max(measure(l.name, ts.label, 600), measure(l.val, ts.label, 400, { tabular: true }))))[1] + 4 * ts.s;
   let a = 0;
   const slices = [];
   for (const it of items) {
@@ -120,6 +106,29 @@ export function renderDonut(ctx, { pie = false } = {}) {
     slices.push({ ...it, a0: a, a1, mid: (a + a1) / 2 });
     a = a1;
   }
+  // Outside labels stack on each side of the ring, one row of lh each.
+  const lh = ts.label * 2.5;
+  const stackH = lh * Math.max(...[true, false].map((right) => slices.filter((sl) => (Math.sin(sl.mid) >= 0) === right).length));
+  const margin = { top: 10 * ts.s, bottom: 10 * ts.s };
+  const plan = (useLegend) => {
+    const R = Math.min(useLegend || labelMode === 'none' ? inner / 2 : (inner - 2 * (labelW + 30 * ts.s)) / 2, (spec.radius ?? 150) * ts.s);
+    const legend = useLegend ? { items: items.map((it, i) => ({ label: `${it.name} ${lab[i].val}`, color: it.color })), swatch: 'square' } : null;
+    const outside = !useLegend && labelMode !== 'none';
+    return { useLegend, outside, R, legend, preferredPlotHeight: () => Math.max(2 * R + (useLegend ? 0 : 16 * ts.s), outside ? stackH : 0) };
+  };
+  let P = plan(labelMode === 'legend' || (labelMode === 'auto' && inner - 2 * (labelW + 30 * ts.s) < 150 * ts.s));
+  // Too many parts on one side to label beside the ring at this size: list them in a legend.
+  if (P.outside && labelMode === 'auto') {
+    const room = standardLayout({ ...ctx, warn: () => {} }, { margin, preferredPlotHeight: () => 2 * P.R + 16 * ts.s }).plot.h;
+    if (stackH > room) P = plan(true);
+  }
+  const { useLegend, R, legend } = P;
+  const { frame, plot, width, height } = standardLayout(ctx, { legend, margin, preferredPlotHeight: P.preferredPlotHeight });
+  if (P.outside && stackH > plot.h + 1) ctx.warn('CT201', `The labels of ${items.length} parts do not fit beside the ${pie ? 'pie' : 'donut'} at this size. Use "labels": "legend", fewer parts or a taller size.`);
+  const cx = plot.x + plot.w / 2, cy = plot.y + plot.h / 2;
+  const r1 = Math.min(R, plot.h / 2 - (useLegend ? 0 : 8 * ts.s));
+  const r0 = pie ? 0 : r1 * (spec.innerRadius ?? 0.6);
+  const parts = [];
   const marks = slices.map((sl) => arc(cx, cy, r0, r1, sl.a0, sl.a1, { fill: sl.color, stroke: theme.bg, strokeWidth: (items.length > 1 ? 2 : 0) * ts.s, strokeLinejoin: 'round', ...tip(`${sl.name}: ${fmt(sl.value)} (${pct(sl.share, 1)})`) }));
   parts.push(g({ class: 'ct-marks' }, marks));
   // center text
@@ -134,8 +143,7 @@ export function renderDonut(ctx, { pie = false } = {}) {
     if (c.label) wrap(String(c.label), maxW, ts.label, 500, 2).forEach((l, i) => parts.push(text(cx, cy + big * 0.42 + ts.label * (0.9 + i * 1.2), l, { fill: theme.ink2, fontSize: ts.label, fontWeight: 500, textAnchor: 'middle' })));
   }
   // outside labels with leader lines
-  if (!useLegend && labelMode !== 'none') {
-    const lh = ts.label * 2.5;
+  if (P.outside) {
     for (const side of ['right', 'left']) {
       const list = slices.filter((sl) => (side === 'right' ? Math.sin(sl.mid) >= 0 : Math.sin(sl.mid) < 0));
       const items2 = list.map((sl) => ({ sl, y: cy - Math.cos(sl.mid) * (r1 + 14 * ts.s), h: lh }));
@@ -185,11 +193,10 @@ export function renderWaffle(ctx) {
     const list = ctx.data.rows.filter((r) => Number.isFinite(r[vf])).map((r) => ({ name: String(r[cat]), value: r[vf] }));
     if (spec.sort === 'desc' || spec.sort === true) list.sort((a, b) => b.value - a.value);
     else if (spec.sort === 'asc') list.sort((a, b) => a.value - b.value);
-    else if (Array.isArray(spec.sort)) {
-      const order = spec.sort.map(String);
-      list.sort((a, b) => (order.indexOf(a.name) + 1 || 999) - (order.indexOf(b.name) + 1 || 999));
-    }
+    else if (Array.isArray(spec.sort)) orderBy(list, spec.sort, (it) => it.name);
     const hl = highlightSet(spec);
+    const anyHl = list.some((it) => hl.has(it.name));
+    if (!anyHl) warnUnmatchedHighlight(ctx, list.map((it) => it.name));
     const n = list.length;
     const gapX = 24 * ts.s, gapY = 22 * ts.s;
     const titleH = ts.label * 2.8 + ts.big * 0.7;
@@ -230,7 +237,7 @@ export function renderWaffle(ctx) {
       const r = Math.floor(i / per), c = i % per;
       const x0 = plot.x + c * (slotW + gapX), y0 = plot.y + r * (blockH + gapY);
       const filled = Math.round(Math.max(0, Math.min(1, it.value / max)) * cells);
-      const color = hl.size ? (hl.has(it.name) ? theme.accent : mix(theme.context, theme.ink, 0.25)) : theme.accent;
+      const color = anyHl && !hl.has(it.name) ? mix(theme.context, theme.ink, 0.25) : theme.accent;
       parts.push(text(x0, y0 + ts.big * 0.7, max === 100 && !spec.format ? `${+it.value.toFixed(spec.decimals ?? 0)}%` : valFmt(it.value), { fill: theme.labelInk(color), fontSize: bigSize, fontWeight: 700, class: 'ct-num', letterSpacing: -0.02 * bigSize }));
       wrap(it.name, slotW, ts.label, 600, 2).forEach((l, k) => parts.push(text(x0, y0 + ts.big * 0.7 + ts.label * (1.5 + k * 1.2), l, { fill: theme.ink2, fontSize: ts.label, fontWeight: 600 })));
       const sq = [];
@@ -252,7 +259,7 @@ export function renderWaffle(ctx) {
   const show = spec.show ?? 'percent';
   const side = Math.min(inner, 360 * ts.s);
   const labelLines = (it) => [it.name, valueText(ctx, it, show, valFmt)];
-  const labelW = Math.max(...items.map((it) => Math.max(...labelLines(it).map((l, i) => measure(l, ts.label, i === 0 ? 600 : 400))))) + 18 * ts.s;
+  const labelW = extent(items.map((it) => Math.max(...labelLines(it).map((l, i) => measure(l, ts.label, i === 0 ? 600 : 400)))))[1] + 18 * ts.s;
   const legendSpec = { items: items.map((it) => ({ label: `${it.name} ${valueText(ctx, it, show, valFmt)}`, color: it.color })), swatch: 'square' };
   const margin = { top: 4 * ts.s };
   // The cell size, the labels beside the grid or a legend above it, and the layout. In a fixed
@@ -313,45 +320,67 @@ export function renderParts(ctx) {
   const show = spec.show ?? 'percent';
   const barH = (spec.barHeight ?? 34) * ts.s;
   const inner = ctx.size.width - 2 * ts.pad;
-  // label rows above: try to fit each label at its segment start; bump to the next row when it would collide
   const gap = 2 * ts.s;
   let x = 0;
-  const segs = items.map((it) => {
+  const segs = items.map((it, i) => {
     const w = it.share * inner;
-    const s = { it, x0: x, w };
+    const s = { it, x0: x, w, drawW: Math.max(0.5, w - (i === items.length - 1 ? 0 : gap)) };
     x += w;
     return s;
   });
+  // Label rows above the bar, row 0 on top. A label starts at its segment's start, or ends at
+  // the segment's end when it would run past the bar. Its tick runs down through every row
+  // below it, so it must not cross a label there; rows can be added at any depth.
   const lblH = ts.label * 2.5;
-  const rowsRight = [];
+  const placed = [];
+  let nRows = 0;
+  const free = (c, row, newRow) => placed.every((p) => {
+    if (p.row === row && !newRow) return p.x1 + 10 * ts.s <= c.x0 || c.x1 + 10 * ts.s <= p.x0;
+    const [tick, box] = p.row < row ? [p.tick, c] : [c.tick, p];
+    return tick < box.x0 - 3 * ts.s || tick > box.x1 + 3 * ts.s;
+  });
   for (const s of segs) {
     const w = Math.max(measure(s.it.name, ts.label, 700), measure(valueText(ctx, s.it, show, valFmt), ts.label, 400, { tabular: true }));
+    const end = s.x0 + s.drawW;
     let lx = s.x0 + 1;
     if (lx + w > inner) lx = Math.max(0, inner - w);
+    // shifted left past its own tick: end it at the segment's end instead, where it fits
+    const c = lx + 5 * ts.s > s.x0 + 0.5 || end - 1 - 5 * ts.s - w < 0
+      ? { lx, tick: s.x0 + 0.5, x0: lx + 5 * ts.s, x1: lx + 5 * ts.s + w }
+      : { end: true, tick: end - 0.5, x0: end - 1 - 5 * ts.s - w, x1: end - 1 - 5 * ts.s };
     let row = 0;
-    while (rowsRight[row] != null && rowsRight[row] > lx - 10 * ts.s) row++;
-    rowsRight[row] = lx + w;
-    s.label = { lx, row, w };
+    while (row < nRows && !free(c, row, false)) row++;
+    if (row === nRows) {
+      while (row > 0 && !free(c, row, true)) row--;
+      if (!free(c, row, true)) row = nRows;
+      for (const p of placed) if (p.row >= row) p.row++;
+      nRows++;
+    }
+    c.row = row;
+    placed.push(c);
+    s.label = c;
   }
-  const nRows = Math.max(1, rowsRight.length);
+  nRows = Math.max(1, nRows);
   const { frame, plot, width, height } = standardLayout(ctx, { margin: { top: nRows * lblH + 6 * ts.s }, preferredPlotHeight: () => barH, minPlotHeight: 10 });
   const parts = [];
   const top = plot.y;
   for (const s of segs) {
     const sx = plot.x + s.x0;
-    const w = Math.max(0.5, s.w - (s === segs[segs.length - 1] ? 0 : gap));
+    const w = s.drawW;
     const isFirst = s === segs[0], isLast = s === segs[segs.length - 1];
     const r = 3 * ts.s;
     const d = `M${(sx + (isFirst ? r : 0)).toFixed(2)},${top.toFixed(2)}H${(sx + w - (isLast ? r : 0)).toFixed(2)}${isLast ? `Q${(sx + w).toFixed(2)},${top.toFixed(2)} ${(sx + w).toFixed(2)},${(top + r).toFixed(2)}V${(top + barH - r).toFixed(2)}Q${(sx + w).toFixed(2)},${(top + barH).toFixed(2)} ${(sx + w - r).toFixed(2)},${(top + barH).toFixed(2)}` : `V${(top + barH).toFixed(2)}`}H${(sx + (isFirst ? r : 0)).toFixed(2)}${isFirst ? `Q${sx.toFixed(2)},${(top + barH).toFixed(2)} ${sx.toFixed(2)},${(top + barH - r).toFixed(2)}V${(top + r).toFixed(2)}Q${sx.toFixed(2)},${top.toFixed(2)} ${(sx + r).toFixed(2)},${top.toFixed(2)}` : `V${top.toFixed(2)}`}Z`;
     parts.push(path(d, { fill: s.it.color, ...tip(`${s.it.name}: ${valFmt(s.it.value)} (${pct(s.it.share, 1)})`) }));
-    const { lx, row } = s.label;
+    const { lx, row, end } = s.label;
     const ly = top - 6 * ts.s - (nRows - 1 - row) * lblH;
-    const ax = plot.x + lx;
-    // tick from label to segment
-    parts.push(path(`M${(sx + 0.5).toFixed(2)},${(top - 1).toFixed(2)}V${(ly - lblH + ts.label * 0.25).toFixed(2)}`, { stroke: s.it.role === 'context' ? theme.tick : s.it.color, strokeWidth: 1.25 * ts.s, fill: 'none' }));
+    // tick from label to segment; the text starts right of it, or ends left of it at the segment's end
+    const tickX = end ? sx + w - 0.5 : sx + 0.5;
+    const tx = end ? tickX - 0.5 - 5 * ts.s : plot.x + lx + 5 * ts.s;
+    const anchor = end ? 'end' : null;
+    parts.push(path(`M${tickX.toFixed(2)},${(top - 1).toFixed(2)}V${(ly - lblH + ts.label * 0.25).toFixed(2)}`, { stroke: s.it.role === 'context' ? theme.tick : s.it.color, strokeWidth: 1.25 * ts.s, fill: 'none' }));
     const isHl = s.it.role === 'highlight';
-    parts.push(text(ax + 5 * ts.s, ly - lblH + ts.label * 1.0, s.it.name, { fill: theme.ink, fontSize: ts.label, fontWeight: isHl ? 700 : 600 }));
-    parts.push(text(ax + 5 * ts.s, ly - lblH + ts.label * 2.15, valueText(ctx, s.it, show, valFmt), { fill: isHl ? theme.labelInk(s.it.color) : theme.ink2, fontSize: ts.label, fontWeight: isHl ? 700 : 400, class: 'ct-num' }));
+    parts.push(text(tx, ly - lblH + ts.label * 1.0, s.it.name, { fill: theme.ink, fontSize: ts.label, fontWeight: isHl ? 700 : 600, textAnchor: anchor }));
+    parts.push(text(tx, ly - lblH + ts.label * 2.15, valueText(ctx, s.it, show, valFmt), { fill: isHl ? theme.labelInk(s.it.color) : theme.ink2, fontSize: ts.label, fontWeight: isHl ? 700 : 400, class: 'ct-num', textAnchor: anchor }));
   }
   ctx.table = { columns: ['', vf, 'Share'], rows: items.map((it) => [it.name, valFmt(it.value), pct(it.share, 1)]) };
   Object.assign(ctx.meta, { parts: items.length, total });
@@ -362,7 +391,7 @@ export function renderParts(ctx) {
 // ---------- treemap ----------
 function worst(areas, side) {
   const s = areas.reduce((a, b) => a + b, 0);
-  const mx = Math.max(...areas), mn = Math.min(...areas);
+  const [mn, mx] = extent(areas);
   return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn));
 }
 
@@ -419,7 +448,16 @@ export function renderTreemap(ctx) {
   const vf = valFields[0];
   const groupField = spec.group ? resolveField(spec.group, columns, 'group') : spec.series ? resolveField(spec.series, columns, 'series') : null;
   const hl = highlightSet(spec);
-  const leaves = rows.filter((r) => Number.isFinite(r[vf]) && r[vf] > 0).map((r) => ({ name: String(r[cat]), value: r[vf], group: groupField ? String(r[groupField]) : null }));
+  // rows naming the same leaf are summed into one rectangle, as bar and parts charts sum them
+  const byLeaf = new Map();
+  for (const r of rows) {
+    if (!(Number.isFinite(r[vf]) && r[vf] > 0)) continue;
+    const l = { name: String(r[cat]), value: r[vf], group: groupField ? String(r[groupField]) : null };
+    const key = JSON.stringify([l.group, l.name]);
+    if (byLeaf.has(key)) byLeaf.get(key).value += l.value;
+    else byLeaf.set(key, l);
+  }
+  const leaves = [...byLeaf.values()];
   if (!leaves.length) throw new SpecError('A treemap needs positive values.');
   leaves.sort((a, b) => b.value - a.value);
   const total = leaves.reduce((a, l) => a + l.value, 0);
@@ -429,6 +467,7 @@ export function renderTreemap(ctx) {
   groups.sort((a, b) => gTotal.get(b) - gTotal.get(a));
   const gColor = new Map();
   const anyHl = leaves.some((l) => hl.has(l.name) || (l.group && hl.has(l.group)));
+  if (!anyHl) warnUnmatchedHighlight(ctx, [...leaves.map((l) => l.name), ...groups]);
   groups.forEach((gname, i) => gColor.set(gname, spec.colors?.[gname] ? resolveColor(spec.colors[gname], theme) : theme.palette[i % theme.palette.length]));
   for (const l of leaves) {
     const isHl = hl.has(l.name) || (l.group && hl.has(l.group));

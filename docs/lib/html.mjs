@@ -1,29 +1,40 @@
-// Self-contained HTML page for a rendered chart: responsive inline SVG, hover/focus tooltips,
+// Self-contained HTML page for a rendered chart: responsive inline SVG, hover tooltips,
 // SVG/PNG download, an accessible data table, and an optional dark variant chosen by the reader's
 // color scheme (each theme is designed and validated separately, never an automatic flip).
 import { esc } from './svg.mjs';
+import { localeInfo } from './format.mjs';
+import { SANS } from './theme.mjs';
+import { attachTooltips } from './tooltip.mjs';
 
-const NUM_CELL = /^([−\-+]?)([$€£¥₩]?)(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d+))?([%KMBTkmb]?)$/;
+const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// A formatted number in the chart's locale: sign, currency, grouped digits, decimals, unit.
+function numCell(locale) {
+  const { decimal, group } = localeInfo(locale);
+  const sep = group.trim() === '' ? '[ \\u00a0\\u202f]' : reEscape(group);
+  return new RegExp(`^([−\\-+]?)((?:R\\$|[$€£¥₩₹])?)(\\d{1,3}(?:${sep}\\d{3})*|\\d+)(?:${reEscape(decimal)}(\\d+))?([%KMBTkmb만억조万億兆亿]?)$`);
+}
 
 // Numeric columns: right-aligned, same number of decimals in every row so digits line up.
-function alignColumn(values) {
-  const parsed = values.map((v) => (v == null || v === '' ? null : NUM_CELL.exec(String(v).trim())));
+function alignColumn(values, re, decimal) {
+  const parsed = values.map((v) => (v == null || v === '' ? null : re.exec(String(v).trim())));
   const filled = parsed.filter((m, i) => values[i] != null && values[i] !== '');
   if (!filled.length || filled.some((m) => !m)) return { numeric: false, values };
-  const decimals = Math.min(2, Math.max(...filled.map((m) => (m[4] ? m[4].length : 0))));
+  const decimals = Math.min(2, filled.reduce((d, m) => Math.max(d, m[4] ? m[4].length : 0), 0));
   return {
     numeric: true,
     values: parsed.map((m, i) => {
       if (!m) return values[i];
       const frac = (m[4] ?? '').padEnd(decimals, '0').slice(0, Math.max(decimals, (m[4] ?? '').length));
-      return `${m[1]}${m[2]}${m[3]}${frac ? '.' + frac : ''}${m[5]}`;
+      return `${m[1]}${m[2]}${m[3]}${frac ? decimal + frac : ''}${m[5]}`;
     }),
   };
 }
 
-function tableHTML(table, caption) {
+function tableHTML(table, caption, locale) {
   if (!table || !table.columns || !table.rows) return '';
-  const cols = table.columns.map((_, j) => (j === 0 ? { numeric: false, values: table.rows.map((r) => r[j]) } : alignColumn(table.rows.map((r) => r[j]))));
+  const re = numCell(locale), { decimal } = localeInfo(locale);
+  const cols = table.columns.map((_, j) => (j === 0 ? { numeric: false, values: table.rows.map((r) => r[j]) } : alignColumn(table.rows.map((r) => r[j]), re, decimal)));
   const head = table.columns.map((c, j) => `<th scope="col"${cols[j].numeric ? ' class="n"' : ''}>${esc(c ?? '')}</th>`).join('');
   const rows = table.rows.map((r, i) => `<tr>${r.map((_, j) => {
     const v = cols[j].values[i];
@@ -32,37 +43,10 @@ function tableHTML(table, caption) {
   return `<details class="ct-data"><summary>Data</summary><div class="ct-scroll"><table><caption>${esc(caption || 'Chart data')}</caption><thead><tr>${head}</tr></thead><tbody>\n${rows}\n</tbody></table></div></details>`;
 }
 
-// Hover and keyboard-focus tooltips for every element with data-tip inside a .ct chart.
+// Tooltips, and the light/dark button of pages that hold both versions of a chart.
 export const TIP_SCRIPT = `
+(${attachTooltips})(document.getElementById('ct-tip'));
 (() => {
-  const tip = document.getElementById('ct-tip');
-  if (!tip) return;
-  let current = null;
-  const show = (el, x, y) => {
-    const t = el.getAttribute('data-tip');
-    if (!t) return;
-    tip.textContent = t;
-    tip.hidden = false;
-    const r = tip.getBoundingClientRect();
-    let left = x + 14, top = y + 14;
-    if (left + r.width > innerWidth - 8) left = x - r.width - 14;
-    if (top + r.height > innerHeight - 8) top = y - r.height - 14;
-    tip.style.transform = 'translate(' + Math.max(8, left) + 'px,' + Math.max(8, top) + 'px)';
-    if (current && current !== el) current.classList.remove('ct-hover');
-    current = el;
-    el.classList.add('ct-hover');
-  };
-  const hide = () => { tip.hidden = true; if (current) current.classList.remove('ct-hover'); current = null; };
-  document.addEventListener('pointermove', (e) => {
-    const el = e.target.closest && e.target.closest('.ct [data-tip]');
-    if (el) show(el, e.clientX, e.clientY); else hide();
-  });
-  document.addEventListener('focusin', (e) => {
-    const el = e.target.closest && e.target.closest('.ct [data-tip]');
-    if (el) { const b = el.getBoundingClientRect(); show(el, b.left + b.width / 2, b.top); }
-  });
-  document.addEventListener('focusout', hide);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
   const tbtn = document.getElementById('ct-theme');
   if (tbtn) tbtn.onclick = () => {
     const root = document.documentElement;
@@ -71,8 +55,7 @@ export const TIP_SCRIPT = `
   };
 })();`;
 
-export const tipCSS = (theme) => `.ct [data-tip]{cursor:default;outline:none}
-.ct [data-tip]:focus-visible{outline:2px solid ${theme.accent};outline-offset:2px}
+export const tipCSS = (theme) => `.ct [data-tip]{cursor:default}
 .ct .ct-hover{filter:brightness(0.92) saturate(1.1)}
 #ct-tip{position:fixed;left:0;top:0;z-index:10;pointer-events:none;max-width:280px;white-space:pre-line;background:${theme.ink};color:${theme.bg};font-size:12.5px;line-height:1.4;padding:6px 9px;border-radius:5px;box-shadow:0 4px 14px rgba(0,0,0,.18);font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference){#ct-tip{transition:transform 40ms linear}}`;
@@ -106,14 +89,14 @@ const DOWNLOAD_SCRIPT = `
 })();`;
 
 // variants: [{ svg, theme, width, height, table }] — first is the light (default) variant.
-export function toHTML({ variants, title, lang = 'en', name = 'chart' }) {
+export function toHTML({ variants, title, lang = 'en', name = 'chart', locale = 'en-US' }) {
   const [a, b] = variants;
   const both = !!b;
   const pageA = a.theme.page, pageB = b?.theme.page;
   const inkA = a.theme.ink2, inkB = b?.theme.ink2;
   const css = `
 *{box-sizing:border-box}
-html{background:${pageA};color:${inkA};font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+html{background:${pageA};color:${inkA};font:14px/1.45 ${SANS}}
 body{margin:0;padding:clamp(12px,4vw,40px) clamp(8px,3vw,32px)}
 main{max-width:${Math.round(a.width)}px;margin:0 auto}
 .ct-variant svg{display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px rgba(0,0,0,.06)}
@@ -147,7 +130,7 @@ thead th{border-bottom:1.5px solid currentColor}
 ${fig(a, 'ct-light')}
 ${both ? fig(b, 'ct-dark') : ''}
 <nav aria-label="Chart actions">${both ? '<button id="ct-theme" type="button">Light / dark</button>' : ''}<button id="ct-svg" type="button">Download SVG</button><button id="ct-png" type="button">Download PNG</button></nav>
-${tableHTML(a.table, title)}
+${tableHTML(a.table, title, locale)}
 </main>
 <div id="ct-tip" role="tooltip" hidden></div>
 <script>${TIP_SCRIPT}${DOWNLOAD_SCRIPT}</script>

@@ -3,12 +3,16 @@
 import { g, text, line, path, circle, linePath } from '../svg.mjs';
 import { measure, wrap, truncate } from '../text.mjs';
 import { linear } from '../scales.mjs';
-import { standardLayout, highlightSet } from '../chartkit.mjs';
+import { standardLayout, highlightSet, extent, warnUnmatchedHighlight } from '../chartkit.mjs';
 import { makeFormat } from '../format.mjs';
 import { resolveColor } from '../theme.mjs';
 import { SpecError, resolveField } from '../data.mjs';
 
-const toNum = (v) => (typeof v === 'number' ? v : v == null || v === '' ? null : Number(String(v).replace(/[,\s]/g, '')));
+// A number, or null for anything that is not one ("n/a", "", NaN): no delta is drawn for it.
+const toNum = (v) => {
+  const n = typeof v === 'number' ? v : v == null || v === '' ? null : Number(String(v).replace(/[,\s]/g, ''));
+  return Number.isFinite(n) ? n : null;
+};
 const sparkOf = (v) => (Array.isArray(v) ? v.map(Number).filter(Number.isFinite) : typeof v === 'string' ? v.split(/[\s,;|]+/).map(Number).filter(Number.isFinite) : null);
 
 function itemsFrom(ctx) {
@@ -29,6 +33,7 @@ export function renderKpi(ctx) {
   const { spec, theme, ts } = ctx;
   const items = itemsFrom(ctx).map((it) => ({ ...it }));
   const hl = highlightSet(spec);
+  warnUnmatchedHighlight(ctx, items.map((it) => it.label));
   const n = items.length;
   const inner = ctx.size.width - 2 * ts.pad;
   const gapX = 28 * ts.s;
@@ -148,7 +153,7 @@ export function renderKpi(ctx) {
     if (L.spark && it.sparkVals && it.sparkVals.length > 1) {
       const sv = it.sparkVals;
       const sy0 = y + 10 * ts.s, sh = L.sparkH;
-      const lo = Math.min(...sv), hi = Math.max(...sv);
+      const [lo, hi] = extent(sv);
       const sx = linear([0, sv.length - 1], [x0 + 1, x0 + Math.min(tileW, Math.max(220 * ts.s, big * 4)) - 4 * ts.s]);
       const syy = linear([lo, hi === lo ? lo + 1 : hi], [sy0 + sh, sy0]);
       const pts = sv.map((v, k) => [sx(k), syy(v)]);
@@ -159,7 +164,7 @@ export function renderKpi(ctx) {
       y = sy0 + sh;
     }
     if (it.note) out.push(text(x0, y + ts.small * 1.5, truncate(String(it.note), tileW, ts.small), { fill: theme.ink3, fontSize: ts.small }));
-    parts.push(g({ class: 'ct-kpi', 'data-tip': `${it.label}: ${it.valueText}${it.deltaText ? ` (${it.deltaText.replace(/^[▲▼●] /, '')}${it.deltaNote ? ' ' + it.deltaNote : ''})` : ''}`, tabindex: 0 }, out));
+    parts.push(g({ class: 'ct-kpi', 'data-tip': `${it.label}: ${it.valueText}${it.deltaText ? ` (${it.deltaText.replace(/^[▲▼●] /, '')}${it.deltaNote ? ' ' + it.deltaNote : ''})` : ''}` }, out));
   });
   ctx.table = { columns: ['Metric', 'Value', 'Change'], rows: items.map((it) => [String(it.label ?? ''), it.valueText, it.deltaText ? it.deltaText.replace(/^[▲▼●] /, '') + (it.deltaNote ? ' ' + it.deltaNote : '') : '']) };
   Object.assign(ctx.meta, { tiles: n, columns: cols });

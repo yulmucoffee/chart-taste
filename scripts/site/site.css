@@ -6,7 +6,8 @@
   --paper: #faf8f3;
   --ink: #1b1a17;
   --ink-2: #57534b;
-  --ink-3: #78736b;
+  --ink-3: #6f6a62;
+  --control: #8f897e;
   --rule: #e4e0d6;
   --wash: #f2efe8;
   --pen: #e4572e;
@@ -22,6 +23,7 @@ html[data-theme="dark"] {
   --ink: #eeece7;
   --ink-2: #aaa69d;
   --ink-3: #8f8a81;
+  --control: #6b6862;
   --rule: #2a2d33;
   --wash: #1a1d21;
   --pen: #ef6640;
@@ -35,6 +37,7 @@ html[data-theme="dark"] {
     --ink: #eeece7;
     --ink-2: #aaa69d;
     --ink-3: #8f8a81;
+    --control: #6b6862;
     --rule: #2a2d33;
     --wash: #1a1d21;
     --pen: #ef6640;
@@ -42,6 +45,12 @@ html[data-theme="dark"] {
     color-scheme: dark;
   }
 }
+
+/* The two dark blocks above must stay identical (test/site.test.mjs checks). Text colors pass
+   4.5:1 on --paper and --wash; --control (borders of buttons and fields) passes 3:1. */
+
+/* Controls that need the script are hidden without it. */
+html:not(.js) [data-js] { display: none !important; }
 
 /* Light and dark versions of each chart: show the one that matches the page. */
 .ct-dark { display: none; }
@@ -84,9 +93,10 @@ code, pre, textarea { font-family: var(--mono); }
 
 button {
   font: inherit; font-size: 14.5px; line-height: 1.2; color: inherit; cursor: pointer;
-  background: transparent; border: 1px solid var(--rule); border-radius: 6px; padding: 8px 13px;
+  background: transparent; border: 1px solid var(--control); border-radius: 6px; padding: 8px 13px;
 }
-button:hover { border-color: var(--ink-3); }
+button:hover { border-color: var(--ink-2); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* ---- Top bar ---- */
 
@@ -152,6 +162,7 @@ button:hover { border-color: var(--ink-3); }
 }
 .steps button::before { content: counter(step); font-variant-numeric: tabular-nums; }
 .steps button:hover { color: var(--ink-2); }
+html:not(.js) .steps button { pointer-events: none; } /* without a script the steps are a caption */
 .steps button[aria-current="step"] { color: var(--ink); border-left-color: var(--pen); }
 .steps button[aria-current="step"]::before { color: var(--pen-text); font-weight: 700; }
 .replay { margin-top: 14px; }
@@ -172,12 +183,12 @@ section.block > p.intro { max-width: 62ch; margin: 14px 0 0; color: var(--ink-2)
 .pg-controls select { flex: 1 1 160px; min-width: 0; }
 select {
   font: inherit; font-size: 14.5px; color: inherit; background: var(--paper);
-  border: 1px solid var(--rule); border-radius: 6px; padding: 7px 10px; max-width: 100%;
+  border: 1px solid var(--control); border-radius: 6px; padding: 7px 10px; max-width: 100%;
 }
 textarea {
   display: block; width: 100%; height: clamp(420px, 62vh, 640px); resize: vertical;
   padding: 16px; font-size: 13px; line-height: 1.55; tab-size: 2; white-space: pre; overflow-wrap: normal; overflow-x: auto;
-  color: var(--ink); background: var(--wash); border: 1px solid var(--rule); border-radius: 8px;
+  color: var(--ink); background: var(--wash); border: 1px solid var(--control); border-radius: 8px;
 }
 textarea:focus-visible { outline-offset: 0; }
 .pg-chart svg { display: block; width: 100%; height: auto; }
@@ -216,7 +227,7 @@ textarea:focus-visible { outline-offset: 0; }
 .chart-box svg { display: block; width: 100%; height: auto; }
 .grid figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin-top: 12px; font-size: 14.5px; color: var(--ink-3); }
 .grid figcaption .kind { color: var(--ink-2); margin-right: auto; }
-.grid figcaption button { border: 0; padding: 2px 0; font-size: 14.5px; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 0.2em; }
+.grid figcaption button { border: 0; padding: 7px 0; font-size: 14.5px; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 0.2em; }
 .grid figcaption button:hover { color: var(--ink); text-decoration-color: var(--pen); }
 .grid figcaption .note { flex-basis: 100%; font-size: 13.5px; }
 
@@ -253,8 +264,7 @@ dialog .actions { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 22px 
 
 /* ---- Tooltip for chart marks ---- */
 
-.ct [data-tip] { cursor: default; outline: none; }
-.ct [data-tip]:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
+.ct [data-tip] { cursor: default; }
 .ct .ct-hover { filter: brightness(0.92) saturate(1.1); }
 #ct-tip {
   position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; max-width: 280px; white-space: pre-line;
@@ -289,6 +299,15 @@ dialog .actions { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 22px 
   .cmd button { border-left: 0; border-top: 1px solid var(--ink); padding: 9px 12px; }
 }
 
+/* Print is always light, whatever the screen shows: ink on white paper. html:root outranks the
+   dark-theme selectors above (same specificity, later in the file). */
 @media print {
-  .bar, .install, .makeover, #try, .filters, figcaption button, dialog { display: none !important; }
+  html:root {
+    --paper: #ffffff; --ink: #1b1a17; --ink-2: #57534b; --ink-3: #6f6a62; --control: #8f897e;
+    --rule: #e4e0d6; --wash: #f2efe8; --pen: #e4572e; --pen-text: #c23f16;
+    color-scheme: light;
+  }
+  html:root .ct-light { display: block !important; }
+  html:root .ct-dark { display: none !important; }
+  .bar, .install, .makeover, #try, .filters, figcaption button, dialog, #ct-tip { display: none !important; }
 }

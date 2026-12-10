@@ -1,7 +1,11 @@
 // Minimal SVG string builder.
 
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+// Escape for text and attribute values. Control characters and noncharacters are dropped: XML
+// does not allow them, and one would make the whole SVG unreadable.
 export function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  return String(s ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 }
 
 // Round to 2 decimals and drop trailing zeros. Throws on non-finite input so bugs surface early.
@@ -100,13 +104,12 @@ export function bar(x, y, w, h, r, dir, a = {}) {
   h = Math.max(0, h);
   r = Math.max(0, Math.min(r, dir === 'up' || dir === 'down' ? w / 2 : h / 2, dir === 'up' || dir === 'down' ? h : w));
   if (r < 0.5 || w < 1 || h < 1) return rect(x, y, w, h, a);
-  const X = num(x), Y = num(y), X2 = num(x + w), Y2 = num(y + h), R = num(r);
+  const X = num(x), Y = num(y), X2 = num(x + w), Y2 = num(y + h);
   let d;
   if (dir === 'up') d = `M${X},${Y2}V${num(y + r)}Q${X},${Y} ${num(x + r)},${Y}H${num(x + w - r)}Q${X2},${Y} ${X2},${num(y + r)}V${Y2}Z`;
   else if (dir === 'down') d = `M${X},${Y}V${num(y + h - r)}Q${X},${Y2} ${num(x + r)},${Y2}H${num(x + w - r)}Q${X2},${Y2} ${X2},${num(y + h - r)}V${Y}Z`;
   else if (dir === 'right') d = `M${X},${Y}H${num(x + w - r)}Q${X2},${Y} ${X2},${num(y + r)}V${num(y + h - r)}Q${X2},${Y2} ${num(x + w - r)},${Y2}H${X}Z`;
   else d = `M${X2},${Y}H${num(x + r)}Q${X},${Y} ${X},${num(y + r)}V${num(y + h - r)}Q${X},${Y2} ${num(x + r)},${Y2}H${X2}Z`;
-  void R;
   return path(d, a);
 }
 

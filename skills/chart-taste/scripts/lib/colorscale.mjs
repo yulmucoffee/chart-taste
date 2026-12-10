@@ -2,6 +2,7 @@
 // Diverging = two hues meeting at a near-neutral midpoint. Thresholds land on round numbers so
 // the legend reads "0  10  20  30" rather than "0  9.73  19.46".
 import { sequentialRamp, interpolateStops } from './color.mjs';
+import { extent } from './data.mjs';
 
 const NICE = [1, 2, 2.5, 5];
 
@@ -27,8 +28,9 @@ function pickStep(lo, hi, classes) {
 export function classedScale(values, { theme, classes = 5, diverging, midpoint = 0, domain, thresholds, scheme, fmt = String, formatBounds, zeroIsEmpty = false } = {}) {
   const labelsFor = (bounds) => (formatBounds ? formatBounds(bounds) : bounds.map(fmt));
   const vals = values.filter(Number.isFinite);
-  const lo0 = domain?.[0] ?? (vals.length ? Math.min(...vals) : 0);
-  const hi0 = domain?.[1] ?? (vals.length ? Math.max(...vals) : 1);
+  const [vlo, vhi] = vals.length ? extent(vals) : [0, 1];
+  const lo0 = domain?.[0] ?? vlo;
+  const hi0 = domain?.[1] ?? vhi;
   const dark = !!theme.dark;
   const isDiv = diverging ?? (lo0 < midpoint && hi0 > midpoint);
   const seqBase = scheme && !Array.isArray(scheme) ? scheme : theme.seq;
@@ -71,7 +73,7 @@ export function classedScale(values, { theme, classes = 5, diverging, midpoint =
   }
 
   let lo = lo0, hi = hi0;
-  if (zeroIsEmpty) lo = Math.min(...vals.filter((v) => v > 0), hi);
+  if (zeroIsEmpty) lo = Math.min(extent(vals.filter((v) => v > 0))[0], hi);
   if (lo === hi) hi = lo + 1;
   const baseLo = lo >= 0 && lo < (hi - lo) * 0.5 && !zeroIsEmpty ? 0 : lo;
   const { s, b0 } = pickStep(baseLo, hi, classes);

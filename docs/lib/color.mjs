@@ -3,28 +3,37 @@
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
+// Accepts #rgb, #rgba, #rrggbb, #rrggbbaa, rgb()/rgba() and a few CSS names. Alpha is ignored.
+// Anything else is null: a bare "beef" or "decade" is a word, not a color.
+const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/;
+const RGB_RE = /^rgba?\(\s*(\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(\d+(?:\.\d+)?)(?:\s*,\s*|\s+)(\d+(?:\.\d+)?)\s*(?:[,/]\s*\d*\.?\d+%?\s*)?\)$/;
+
 export function parseColor(input) {
   if (input == null) return null;
-  let s = String(input).trim().toLowerCase();
-  if (s.startsWith('#')) s = s.slice(1);
-  else {
-    const m = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
-    if (m) return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
-    if (NAMED[s]) return parseColor(NAMED[s]);
-    if (!/^[0-9a-f]{3,8}$/.test(s)) return null;
+  const s = String(input).trim().toLowerCase();
+  if (Object.hasOwn(NAMED, s)) return parseColor(NAMED[s]);
+  const hex = HEX_RE.exec(s);
+  if (hex) {
+    const h = hex[1].length <= 4 ? [...hex[1].slice(0, 3)].map((c) => c + c).join('') : hex[1];
+    const n = parseInt(h.slice(0, 6), 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
-  if (s.length === 3 || s.length === 4) s = s.slice(0, 3).split('').map((c) => c + c).join('');
-  if (s.length !== 6 && s.length !== 8) return null;
-  const n = parseInt(s.slice(0, 6), 16);
-  if (Number.isNaN(n)) return null;
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  const rgb = RGB_RE.exec(s);
+  if (rgb) return [rgb[1], rgb[2], rgb[3]].map((v) => clamp01(Number(v) / 255));
+  return null;
 }
 
 const NAMED = {
   black: '#000000', white: '#ffffff', red: '#ff0000', green: '#008000', blue: '#0000ff',
   gray: '#808080', grey: '#808080', orange: '#ffa500', yellow: '#ffff00', purple: '#800080',
-  teal: '#008080', navy: '#000080', pink: '#ffc0cb', brown: '#a52a2a', transparent: '#ffffff',
+  teal: '#008080', navy: '#000080', pink: '#ffc0cb', brown: '#a52a2a',
 };
+
+// The color as #rrggbb, or null when it is not a color.
+export function normalizeColor(input) {
+  const rgb = parseColor(input);
+  return rgb ? toHex(rgb) : null;
+}
 
 export function isColor(input) {
   return parseColor(input) != null;
