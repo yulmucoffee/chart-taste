@@ -3,8 +3,11 @@ matplotlib chart turned into a chart-taste chart one rule at a time. Same data i
 world electricity generation by source, from Our World in Data.
 
     python3 scripts/readme/makeover.py path/to/owid-energy-data.csv docs/img [--mp4]
+    python3 scripts/readme/makeover.py path/to/owid-energy-data.csv docs/img --frames
 
 Needs matplotlib, pandas and Pillow; --mp4 also needs ffmpeg. Uses Inter when it is installed.
+--frames writes only the charts of each step, at 2x, as docs/img/makeover-<step>.webp for the
+project site, which puts the step captions next to them.
 """
 import logging
 import subprocess
@@ -69,7 +72,7 @@ def spread(ys, gap):
     return out
 
 
-def chart(step, path):
+def chart(step, path, dpi=100):
     styled = step >= 1
     plt.rcParams.update(matplotlib.rcParamsDefault)
     if styled:
@@ -144,7 +147,7 @@ def chart(step, path):
             ax.spines["bottom"].set_linewidth(1.6)
             fig.text(0.02, 0.025, "Source: Ember; Energy Institute Statistical Review of World Energy, via Our World in Data",
                      fontsize=12, color=INK3)
-    fig.savefig(path, dpi=100, facecolor=fig.get_facecolor())
+    fig.savefig(path, dpi=dpi, facecolor=fig.get_facecolor())
     plt.close(fig)
 
 
@@ -156,6 +159,15 @@ def font(weight, size):
             continue
     return ImageFont.load_default()
 
+
+if "--frames" in sys.argv:
+    for step in range(len(STEPS)):
+        tmp = out_dir / f".makeover-{step}.png"
+        chart(step, tmp, dpi=200)
+        Image.open(tmp).convert("RGB").save(out_dir / f"makeover-{step}.webp", quality=88, method=6)
+        tmp.unlink()
+    print(f"wrote {len(STEPS)} frames to {out_dir / 'makeover-<step>.webp'}")
+    sys.exit(0)
 
 frames = []
 for step, caption in enumerate(STEPS):

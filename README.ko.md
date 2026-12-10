@@ -17,7 +17,8 @@ npx skills add yulmucoffee/chart-taste
 
 설치한 뒤 평소처럼 에이전트에게 차트를 부탁하면 됩니다.
 
-**[갤러리](https://yulmucoffee.github.io/chart-taste/)** ·
+**[브라우저에서 해보기](https://yulmucoffee.github.io/chart-taste/#try)** ·
+[갤러리](https://yulmucoffee.github.io/chart-taste/#gallery) ·
 [설치](#설치) ·
 [무엇을 하나](#무엇을-하나) ·
 [규칙](#규칙) ·

@@ -17,7 +17,8 @@ npx skills add yulmucoffee/chart-taste
 
 Then ask your agent for a chart. That's it.
 
-**[Gallery](https://yulmucoffee.github.io/chart-taste/)** ·
+**[Try it in your browser](https://yulmucoffee.github.io/chart-taste/#try)** ·
+[Gallery](https://yulmucoffee.github.io/chart-taste/#gallery) ·
 [Install](#install) ·
 [What it does](#what-it-does) ·
 [The rules](#the-rules) ·

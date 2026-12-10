@@ -37,7 +37,9 @@ jobs:
           node-version: 22
       - run: node scripts/build-gallery.mjs
       - name: docs/ matches the renderer
-        run: git diff --exit-code -- docs || (echo "Run 'npm run gallery' and commit docs/." && exit 1)
+        run: |
+          git add --intent-to-add docs
+          git diff --exit-code -- docs || (echo "Run 'npm run gallery' and commit docs/." && exit 1)
       - run: node scripts/build-skill-zip.mjs
 
   recipes:

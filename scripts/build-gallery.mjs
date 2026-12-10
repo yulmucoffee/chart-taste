@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// Builds the project site in docs/ from the example specs: docs/index.html (the gallery, light
-// and dark, every spec one click away) and docs/examples/<name>.svg. With --png, also
+// Builds the project site in docs/ from the example specs: docs/index.html (landing page,
+// playground and gallery; the page itself is scripts/site/), docs/site.js, a copy of the
+// renderer in docs/lib/ for the playground, and docs/examples/<name>.svg. With --png, also
 // docs/img/<name>.png at 2x for the README (needs Chrome, Chromium, Edge or Playwright); shrink
 // them afterwards with `python3 scripts/optimize-png.py docs/img` (Pillow, lossless-looking).
+// The makeover frames, docs/img/makeover-<step>.webp, come from scripts/readme/makeover.py.
 //
 //   node scripts/build-gallery.mjs [--png] [--only name,name]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render, darkVariant, galleryHTML, VERSION } from '../skills/chart-taste/scripts/lib/index.mjs';
+import { render, darkVariant, VERSION } from '../skills/chart-taste/scripts/lib/index.mjs';
 import { svgToPng } from '../skills/chart-taste/scripts/lib/png.mjs';
+import { sitePage, KIND, jobOf } from './site/page.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const examples = path.join(root, 'skills/chart-taste/assets/examples');
@@ -62,7 +65,9 @@ for (const name of names) {
     console.log(`${name}: ${loud.map((w) => `${w.code} ${w.message}`).join('; ')}`);
   }
   const illustrative = /illustrative|simulated|made up/i.test(spec.source ?? '');
-  items.push({ name, type: light.meta.type, light, dark, spec, note: illustrative ? 'Illustrative data.' : '' });
+  const type = light.meta.type;
+  const kind = spec.facet ? `Small multiples, ${KIND[type].toLowerCase()}` : KIND[type] ?? type;
+  items.push({ name, type, kind, job: jobOf(type), light, dark, spec, note: illustrative ? 'Illustrative data.' : '' });
   fs.writeFileSync(path.join(docs, 'examples', `${name}.svg`), light.svg);
   if (png && README_PNG.has(name)) {
     await svgToPng(light.svg, { width: light.width, height: light.height, scale: 2, out: path.join(docs, 'img', `${name}.png`) });
@@ -70,27 +75,30 @@ for (const name of names) {
   }
 }
 
-const header = `<header class="top">
-<div>
-<h1>chart-taste</h1>
-<p>Charts that state the finding. An Agent Skill and a zero-dependency renderer that give any coding agent a newsroom's chart taste: the title says what happened, the point is in color and the rest is gray, labels sit on the data, and nothing is there that doesn't help. Every chart below is a JSON spec rendered to SVG; open "Spec" to copy one.</p>
-<p class="install"><code>npx skills add yulmucoffee/chart-taste</code> · <a href="https://github.com/yulmucoffee/chart-taste">GitHub</a> · v${VERSION}</p>
-</div>
-<button class="theme" id="ct-theme" type="button">Light / dark</button>
-</header>`;
-const footer = `<p>Data: Our World in Data (Ember; Energy Institute Statistical Review of World Energy; Global Carbon Budget; Maddison Project Database). Every headline is checked against the data by <code>scripts/examples/build.py</code> before it is written. Charts marked "Illustrative data" use made-up numbers. MIT licensed.</p>`;
+// The renderer, as the browser loads it: every library module but png.mjs (Node only).
+function copyLib(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, entry.name), dst = path.join(to, entry.name);
+    if (entry.isDirectory()) copyLib(src, dst);
+    else if (entry.name.endsWith('.mjs') && entry.name !== 'png.mjs') fs.copyFileSync(src, dst);
+  }
+}
 
-let html = galleryHTML(items, { title: 'chart-taste: charts that state the finding', header, footer });
-html = html.replace('</style>', `.install code{font:13px/1 "JetBrains Mono","SF Mono",Menlo,Consolas,monospace;background:rgba(127,127,127,.12);padding:4px 8px;border-radius:5px}
-header.top p+p{margin-top:12px}
-</style>
-<meta name="description" content="Newsroom-grade charts from any coding agent: an Agent Skill plus a zero-dependency SVG renderer.">
-<meta property="og:title" content="chart-taste">
-<meta property="og:description" content="Charts that state the finding. An Agent Skill plus a zero-dependency SVG chart renderer.">
-<meta property="og:image" content="https://yulmucoffee.github.io/chart-taste/img/social.png">`);
 if (only) console.log(`rendered ${items.length} chart(s); docs/index.html left as it was (--only)`);
 else {
+  const site = path.join(root, 'scripts/site');
+  const html = sitePage({
+    items,
+    specs: Object.fromEntries(items.map((it) => [it.name, it.spec])),
+    version: VERSION,
+    css: fs.readFileSync(path.join(site, 'site.css'), 'utf8'),
+    playground: 'bar-solar-share',
+  });
   fs.writeFileSync(path.join(docs, 'index.html'), html);
+  fs.copyFileSync(path.join(site, 'site.js'), path.join(docs, 'site.js'));
+  fs.rmSync(path.join(docs, 'lib'), { recursive: true, force: true });
+  copyLib(path.join(root, 'skills/chart-taste/scripts/lib'), path.join(docs, 'lib'));
   fs.writeFileSync(path.join(docs, '.nojekyll'), '');   // GitHub Pages serves docs/ as it is
   console.log(`wrote docs/index.html with ${items.length} charts${png ? ' and PNGs in docs/img' : ''}${problems ? `; ${problems} with warnings` : ''}`);
 }

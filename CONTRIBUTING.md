@@ -17,8 +17,9 @@ skills/chart-taste/            what ships (the skill folder agents install)
 scripts/                       maintainer tools, not shipped
   examples/build.py            writes the examples from Our World in Data and checks every headline
   build-gallery.mjs            builds the site in docs/ (and README PNGs with --png)
+  site/                        the site's page template, styles and script
   recipes/                     renders every code block in references/recipes/*.md
-  readme/                      the README's before/after and social images
+  readme/                      the README's before/after, social images and the site's makeover frames
   build-skill-zip.mjs          dist/chart-taste.zip for claude.ai and the desktop app
 test/                          node:test suites (npm test)
 docs/                          the GitHub Pages site (generated: don't edit by hand)
