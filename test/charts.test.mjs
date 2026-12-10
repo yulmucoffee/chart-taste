@@ -3,6 +3,7 @@
 // exact SVG.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { render } from '../skills/chart-taste/scripts/lib/index.mjs';
 import { measure } from '../skills/chart-taste/scripts/lib/text.mjs';
 import { extent, orderBy } from '../skills/chart-taste/scripts/lib/chartkit.mjs';
@@ -242,4 +243,24 @@ test('repeated rows are summed where marks add up and reported where a mark show
   assert.deepEqual(draw({ type: 'treemap', data: twice, x: 'c', y: 'v' }).table.rows.map((r) => r.slice(0, 2)), [['Spain', '8'], ['France', '2']]);
   const ages = [{ a: '0–9', s: 'M', v: 3 }, { a: '0–9', s: 'M', v: 4 }, { a: '0–9', s: 'F', v: 5 }, { a: '10–19', s: 'M', v: 2 }, { a: '10–19', s: 'F', v: 3 }];
   assert.deepEqual(draw({ type: 'pyramid', data: ages, category: 'a', series: 's', x: 'v' }).table.rows[0], ['0–9', '7', '5']);
+});
+
+test('table: the key column is measured in the weight it is drawn in', () => {
+  // The gallery's table, with a rank, a bar, a number and a sparkline next to the names.
+  const example = JSON.parse(fs.readFileSync(new URL('../skills/chart-taste/assets/examples/table-solar.json', import.meta.url), 'utf8'));
+  for (const width of [440, 540, 680]) {
+    const res = render({ ...example, size: { width } });
+    assert.doesNotMatch(res.svg, /…/, `${width}px`);
+  }
+  const data = [{ country: 'Spain', share: 21.8 }, { country: 'Netherlands', share: 21.1 }, { country: 'Australia', share: 19.6 }];
+  // Cut text is reported.
+  const tight = draw({ type: 'table', data: data.map((d) => ({ ...d, country: `${d.country} and its many neighbouring regions` })), columns: ['country', { field: 'share', bar: true }], size: { width: 300 } });
+  assert.ok(codes(tight).includes('CT111'));
+});
+
+test('waffle: a long legend name wraps before it is shortened', () => {
+  const data = [{ k: 'Fossil fuels', v: 57 }, { k: 'Hydro, nuclear and other low-carbon', v: 25 }, { k: 'Wind and solar', v: 17 }];
+  const res = draw({ type: 'waffle', data, x: 'k', y: 'v', size: { width: 540 } });
+  assert.doesNotMatch(res.svg, /…/);
+  assert.match(res.svg, />low-carbon</);
 });

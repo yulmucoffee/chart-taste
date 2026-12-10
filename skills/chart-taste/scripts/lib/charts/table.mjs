@@ -63,12 +63,15 @@ export function renderTable(ctx) {
     }
     if (c.heat && c.numeric) c.cs = classedScale(rows.map((r) => r[c.field]), { theme, classes: c.classes ?? 5, diverging: c.diverging, midpoint: c.midpoint ?? 0 });
   }
-  // widths
+  // widths, measured in the weight each cell is drawn in: highlighted rows bold, the key column
+  // semibold
   const padX = 10 * ts.s;
   const fsz = ts.label;
+  const keyCol = cols.find((c) => c.field === keyField);
+  const weightOf = (c, r) => (hl.has(String(r[keyField])) ? 700 : c === keyCol ? 600 : 400);
   for (const c of cols) {
     const head = measure(String(c.label), ts.small, 600);
-    const cells = rows.map((r) => measure(c.spark ? '' : c.fmt(r[c.field]), fsz, hl.has(String(r[keyField])) ? 700 : 400, { tabular: c.numeric }));
+    const cells = rows.map((r) => measure(c.spark ? '' : c.fmt(r[c.field]), fsz, weightOf(c, r), { tabular: c.numeric }));
     c.textW = Math.max(extent(cells)[1], 0);
     c.headW = head + padX * 2;
     c.w = Math.max(head, c.textW) + padX * 2;
@@ -95,12 +98,16 @@ export function renderTable(ctx) {
     const first = cols.find((c) => !c.numeric && c !== rank) ?? cols[0];
     if (slack > 0) first.w += slack;
   } else if (total > inner) {
-    // Too wide: narrow the text columns first (their text is truncated), then the bars, then
-    // the sparklines, each no narrower than its header.
+    // Too wide: shorten the bars first, since a shorter bar still reads; then narrow the text
+    // columns (their text is shortened with "…"), then the bars and sparklines to their
+    // minimums, each no narrower than its header.
     let over = total - inner;
+    const bars = cols.filter((c) => c.bar && c.numeric);
+    const shrinkBar = (min) => [bars, (c) => Math.min(c.barW - min * ts.s, c.w - c.headW), (c, d) => { c.barW -= d; c.w -= d; }];
     const steps = [
+      shrinkBar(60),
       [cols.filter((c) => !c.numeric && !c.spark && c !== rank), (c) => c.w - 70 * ts.s, (c, d) => { c.w -= d; }],
-      [cols.filter((c) => c.bar && c.numeric), (c) => Math.min(c.barW - 36 * ts.s, c.w - c.headW), (c, d) => { c.barW -= d; c.w -= d; }],
+      shrinkBar(36),
       [cols.filter((c) => c.spark), (c) => c.w - Math.max(56 * ts.s, c.headW), (c, d) => { c.w -= d; }],
     ];
     for (const [list, room, take] of steps) {
@@ -143,6 +150,7 @@ export function renderTable(ctx) {
   }
   parts.push(line(plot.x, plot.y + headH, plot.x + plot.w, plot.y + headH, { stroke: theme.axis, strokeWidth: 1.25 * ts.s }));
   const body = [];
+  const shortened = new Set(); // columns with a value cut to fit
   rows.forEach((r, i) => {
     const y0 = plot.y + headH + i * rowH;
     const cy = y0 + rowH / 2;
@@ -153,7 +161,7 @@ export function renderTable(ctx) {
       const v = r[c.field];
       if (c.heat && c.cs && Number.isFinite(v)) body.push(rect(cx + 2 * ts.s, y0 + 3 * ts.s, c.w - 4 * ts.s, rowH - 6 * ts.s, { fill: c.cs.color(v), rx: 2 * ts.s }));
       const ink = c.heat && c.cs && Number.isFinite(v) ? textOn(c.cs.color(v), '#ffffff', theme.dark ? '#121417' : theme.ink) : c === rank ? theme.ink3 : isHl ? theme.ink : c.numeric ? theme.ink : theme.ink;
-      const weight = isHl ? 700 : c === cols.find((cc) => cc.field === keyField) ? 600 : 400;
+      const weight = weightOf(c, r);
       if (c.spark) {
         const sv = sparkOf(raw ? raw[r.__i]?.[c.field] : v) ?? sparkOf(v);
         if (sv && sv.length > 1) {
@@ -182,7 +190,9 @@ export function renderTable(ctx) {
           } else body.push(rect(bx, cy - bh / 2, Math.max(1, (Math.abs(v) / c.max) * c.barW), bh, { fill: color, rx: 1.5 * ts.s }));
         }
       } else {
-        const txt = truncate(c.fmt(v), c.w - padX * 2, fsz, weight);
+        const full = c.fmt(v);
+        const txt = truncate(full, c.w - padX * 2, fsz, weight);
+        if (txt !== full) shortened.add(String(c.label));
         const tx = c.align === 'right' ? cx + c.w - padX : c.align === 'center' ? cx + c.w / 2 : cx + padX;
         body.push(text(tx, cy, txt, { fill: ink, fontSize: fsz, fontWeight: weight, textAnchor: c.align === 'right' ? 'end' : c.align === 'center' ? 'middle' : 'start', dominantBaseline: 'central', class: c.numeric || c === rank ? 'ct-num' : null }));
       }
@@ -190,6 +200,7 @@ export function renderTable(ctx) {
     }
     if (i < rows.length - 1) body.push(line(plot.x, y0 + rowH, plot.x + plot.w, y0 + rowH, { stroke: theme.grid, strokeWidth: 1, shapeRendering: 'crispEdges' }));
   });
+  if (shortened.size) ctx.warn('CT111', `Some values in ${[...shortened].map((l) => JSON.stringify(l)).join(', ')} are shortened with "…" to fit. Use fewer columns or a wider size.`);
   const hidden = allRows.length - rows.length;
   if (hidden > 0) {
     const lang = String(spec.locale || 'en').slice(0, 2).toLowerCase();

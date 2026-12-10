@@ -294,16 +294,25 @@ export function renderWaffle(ctx) {
     parts.push(g({ class: 'ct-marks', ...tip(`${it.name}: ${valFmt(it.value)} (${pct(it.share, 1)})`) }, sq));
   });
   if (direct) {
-    // a side legend in fill order, aligned to the top of the grid
+    // a side legend in fill order, aligned to the top of the grid; a long name takes a second
+    // line when the grid is tall enough for it, and is shortened only when it is not
     const lx = x0 + gridW + 26 * ts.s;
-    const room = plot.x + plot.w - lx;
+    const room = plot.x + plot.w - lx - 20 * ts.s;
+    const lh = ts.label * 1.3;
     const step = Math.min(ts.label * 3, (rowsN * cell) / items.length);
+    const weight = (it) => (it.role === 'highlight' ? 700 : 600);
+    let names = items.map((it) => wrap(it.name, room, ts.label, weight(it), 2));
+    if (items.length * step + names.reduce((a, n) => a + (n.length - 1) * lh, 0) > rowsN * cell + ts.label) {
+      names = items.map((it) => [truncate(it.name, room, ts.label, weight(it))]);
+    }
+    let y = y0 + ts.label * 0.9;
     items.forEach((it, i) => {
-      const y = y0 + i * step + ts.label * 0.9;
       const isHl = it.role === 'highlight';
       parts.push(rect(lx, y - ts.label * 0.78, 10 * ts.s, 10 * ts.s, { fill: it.color, rx: 2 * ts.s }));
-      parts.push(text(lx + 17 * ts.s, y, truncate(it.name, room - 20 * ts.s, ts.label, isHl ? 700 : 600), { fill: theme.ink, fontSize: ts.label, fontWeight: isHl ? 700 : 600 }));
-      parts.push(text(lx + 17 * ts.s, y + ts.label * 1.3, valueText(ctx, it, show, valFmt), { fill: isHl ? theme.labelInk(it.color) : theme.ink2, fontSize: ts.label, fontWeight: isHl ? 700 : 400, class: 'ct-num' }));
+      names[i].forEach((l, k) => parts.push(text(lx + 17 * ts.s, y + k * lh, l, { fill: theme.ink, fontSize: ts.label, fontWeight: weight(it) })));
+      const vy = y + names[i].length * lh;
+      parts.push(text(lx + 17 * ts.s, vy, valueText(ctx, it, show, valFmt), { fill: isHl ? theme.labelInk(it.color) : theme.ink2, fontSize: ts.label, fontWeight: isHl ? 700 : 400, class: 'ct-num' }));
+      y += step + (names[i].length - 1) * lh;
     });
   }
   ctx.table = { columns: ['', vf, 'Share', 'Squares'], rows: items.map((it, i) => [it.name, valFmt(it.value), pct(it.share, 1), counts[i]]) };
