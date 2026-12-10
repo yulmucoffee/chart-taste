@@ -4,9 +4,11 @@
 //
 //   node scripts/recipes/run-html.mjs <recipe.md | page.html>... [-o outdir] [--scale 2]
 //
-// CDN URLs (cdn.jsdelivr.net/npm/..., unpkg.com/..., cdn.plot.ly/...) are served from
-// scripts/recipes/node_modules (npm install there first), so the run is offline and the
-// versions are the ones pinned in package.json. Any other network request fails the page.
+// CDN URLs (cdn.jsdelivr.net/npm/..., unpkg.com/...) are served from scripts/recipes/node_modules
+// (npm install there first), so the run is offline and the versions are the ones pinned in
+// package.json. cdn.plot.ly, which only the pages written by plotly's Python write_html link to,
+// is served from that Python package's own copy of plotly.js: the version its figures were
+// written for. Any other network request fails the page.
 // A ```jsx block must `export default` a React component; it is bundled with esbuild.
 // Each output is named after the recipe and the first word of the heading above its block
 // (chartjs-line.png, chartjs-bar.png). run-recipes.mjs runs this and the Python blocks too.

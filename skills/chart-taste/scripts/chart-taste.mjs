@@ -14,6 +14,11 @@ import {
 import { svgToPng } from './lib/png.mjs';
 
 class UsageError extends Error {}
+class NotASpec extends SpecError {}
+
+const SPEC_EXT = /\.(json5?|jsonc)$/i;
+const FORMATS = { svg: 'svg', html: 'html', htm: 'html', png: 'png' };
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 
 const USAGE = {
   main: `chart-taste ${VERSION}: editorial charts from a JSON spec.
@@ -29,6 +34,8 @@ Usage
   chart-taste themes
 
 Run "chart-taste help <command>" for the options of one command.
+Exit status: 0 done, 1 a spec has errors (or warnings, with --strict), 2 the command line is
+wrong, 70 a bug in chart-taste (please report it).
 Docs: https://github.com/yulmucoffee/chart-taste`,
   render: `chart-taste render <spec.json|-> [more specs] [options]
 
@@ -37,8 +44,9 @@ Without -o, writes next to the spec (chart.json -> chart.svg); "-" reads the spe
 and writes SVG to stdout.
 
 Options
-  -o, --out <file|dir>   output file; the extension picks the format (.svg .html .png)
-  -f, --format <fmt>     svg | html | png, when -o is a directory or omitted
+  -o, --out <file|dir>   output file; the extension picks the format (.svg .html .png).
+                         A name without an extension, or ending in /, is a folder.
+  -f, --format <fmt>     svg | html | png, when -o is a folder or omitted
   -t, --theme <name>     paper | white | dark | auto (HTML: light + dark versions)
   -s, --size <preset|WxH> ${Object.keys(SIZES).join(' | ')} | 960x540
   -w, --width <px>       width in pixels (height follows the content unless set)
@@ -82,7 +90,8 @@ Lists the themes and the size presets.`,
 
 // ---- small helpers --------------------------------------------------------------------------
 
-const useColor = process.stdout.isTTY && !process.env.NO_COLOR && process.env.TERM !== 'dumb';
+// Messages go to both streams, so color only when both are terminals.
+const useColor = process.stdout.isTTY && process.stderr.isTTY && !process.env.NO_COLOR && process.env.TERM !== 'dumb';
 const paint = (code) => (s) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : String(s));
 const dim = paint('2'), bold = paint('1'), red = paint('31'), yellow = paint('33'), green = paint('32'), cyan = paint('36');
 const LEVEL = { error: red('error'), warn: yellow('warn '), info: cyan('note ') };
@@ -102,7 +111,7 @@ function parseArgs(argv, { strings = [], booleans = [], aliases = {} } = {}) {
         key = eq >= 0 ? a.slice(2, eq) : a.slice(2);
         val = eq >= 0 ? a.slice(eq + 1) : undefined;
       } else key = a.slice(1);
-      key = aliases[key] ?? key;
+      key = Object.hasOwn(aliases, key) ? aliases[key] : key;
       if (key.startsWith('no-') && booleans.includes(key.slice(3))) {
         opts[key.slice(3)] = false;
         continue;
@@ -132,7 +141,8 @@ function readFileForSpec(p, base) {
     return fs.readFileSync(full, 'utf8');
   } catch (e) {
     if (e.code === 'ENOENT') throw new SpecError(`Data file "${p}" was not found (looked for ${full}).`, 'Paths in "data" are relative to the spec file.');
-    throw e;
+    if (e.code === 'EISDIR') throw new SpecError(`Data path "${p}" is a folder (${full}).`, 'Point "data" at a .csv, .tsv or .json file.');
+    throw new SpecError(`Could not read data file "${p}": ${e.message}`);
   }
 }
 
@@ -142,11 +152,12 @@ function readSpec(file) {
       return fs.readFileSync(file, 'utf8');
     } catch (e) {
       if (e.code === 'ENOENT') throw new UsageError('no such file.');
-      throw e;
+      if (e.code === 'EISDIR') throw new UsageError('is a folder, not a spec file.');
+      throw new UsageError(e.message);
     }
   })();
   const { spec, lenient } = parseSpecText(text, { file: 'The spec' });
-  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new SpecError(`${file === '-' ? 'stdin' : file} must hold one JSON object (a spec).`, 'See "chart-taste example line".');
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new NotASpec(`${file === '-' ? 'stdin' : file} must hold one JSON object (a spec).`, 'See "chart-taste example line".');
   return { spec, lenient, baseDir: file === '-' ? process.cwd() : path.dirname(path.resolve(file)) };
 }
 
@@ -160,9 +171,9 @@ function applyOverrides(spec, opts) {
     delete s.height;
   }
   if (opts.width || opts.height) {
+    for (const k of ['width', 'height']) if (opts[k] && !(Number(opts[k]) > 0)) throw new UsageError(`--${k} must be a number of pixels.`);
     const base = typeof s.size === 'object' && s.size ? s.size : typeof s.size === 'string' ? { preset: s.size } : {};
     s.size = { ...base, ...(opts.width ? { width: +opts.width } : {}), ...(opts.height ? { height: +opts.height } : {}) };
-    for (const k of ['width', 'height']) if (opts[k] && !(Number(opts[k]) > 0)) throw new UsageError(`--${k} must be a number of pixels.`);
   }
   return s;
 }
@@ -193,26 +204,48 @@ async function cmdRender(argv) {
   });
   if (opts.help) return console.log(USAGE.render), 0;
   if (!pos.length) throw new UsageError('render needs a spec file (or "-" for stdin).');
-  const outIsDir = opts.out && (opts.out.endsWith('/') || opts.out.endsWith(path.sep) || (fs.existsSync(opts.out) && fs.statSync(opts.out).isDirectory()));
-  if (pos.length > 1 && opts.out && !outIsDir) throw new UsageError('With several specs, -o must be a directory.');
-  const extFmt = opts.out && !outIsDir ? path.extname(opts.out).slice(1).toLowerCase() : null;
-  const format = (opts.format || (extFmt && ['svg', 'html', 'htm', 'png'].includes(extFmt) ? extFmt : null) || 'svg').replace('htm', 'html').replace('htmll', 'html');
-  if (!['svg', 'html', 'png'].includes(format)) throw new UsageError(`Unknown format "${opts.format}". Use svg, html or png.`);
-  if (opts.out === '-' && format === 'png') throw new UsageError('PNG cannot go to stdout; give a file name.');
+  // Where each chart goes: stdout, one file, or a folder (named with a trailing slash, an
+  // existing folder, or a name with no extension).
+  const allToStdout = opts.out === '-';
+  const outExt = opts.out && !allToStdout ? path.extname(opts.out).slice(1).toLowerCase() : '';
+  const outIsDir = Boolean(opts.out) && !allToStdout
+    && (opts.out.endsWith('/') || opts.out.endsWith(path.sep) || isDir(opts.out) || !outExt);
+  if (outIsDir && fs.existsSync(opts.out) && !isDir(opts.out)) throw new UsageError(`-o ${opts.out} is a file without an extension. Name the output chart.svg, chart.html or chart.png.`);
+  if (opts.out && !allToStdout && !outIsDir && !FORMATS[outExt]) throw new UsageError(`-o ${opts.out}: ".${outExt}" is not an output format. Use .svg, .html or .png.`);
+  if (opts.format && !FORMATS[opts.format.toLowerCase()]) throw new UsageError(`Unknown format "${opts.format}". Use svg, html or png.`);
+  const flagFormat = opts.format ? FORMATS[opts.format.toLowerCase()] : null;
+  const extFormat = opts.out && !allToStdout && !outIsDir ? FORMATS[outExt] : null;
+  if (flagFormat && extFormat && flagFormat !== extFormat) throw new UsageError(`-f ${opts.format} does not match ${opts.out}. Drop -f, or change the extension.`);
+  const format = flagFormat ?? extFormat ?? 'svg';
+  if (pos.length > 1 && opts.out && !outIsDir) throw new UsageError('With several specs, -o must be a folder.');
+  if (allToStdout && format === 'png') throw new UsageError('PNG cannot go to stdout; give a file name.');
+  const toStdout = (file) => allToStdout || (file === '-' && !opts.out);
+  if (opts.json && pos.some(toStdout)) throw new UsageError('--json prints a summary to stdout, where the chart is going. Write the chart to a file with -o.');
   const scale = opts.scale ? Number(opts.scale) : 2;
   if (!(scale > 0 && scale <= 8)) throw new UsageError('--scale must be a number between 0 and 8.');
+  const outFor = (file) => {
+    if (toStdout(file)) return null;
+    if (opts.out && !outIsDir) return opts.out;
+    const name = file === '-' ? 'chart' : path.basename(file).replace(SPEC_EXT, '');
+    return path.join(outIsDir ? opts.out : path.dirname(file), `${name}.${format}`);
+  };
+  const claimed = new Map();
+  for (const file of pos) {
+    const out = outFor(file);
+    if (!out) continue;
+    const key = path.resolve(out);
+    if (claimed.has(key)) throw new UsageError(`${claimed.get(key)} and ${file} would both be written to ${out}. Render them into different folders.`);
+    claimed.set(key, file);
+  }
   const results = [];
   let failed = 0;
   for (const file of pos) {
-    const toStdout = opts.out === '-' || (file === '-' && !opts.out);
-    const log = (...a) => !opts.quiet && !opts.json && (toStdout ? console.error : console.log)(...a);
+    const log = (...a) => !opts.quiet && !opts.json && (toStdout(file) ? console.error : console.log)(...a);
     try {
       const { spec: raw, lenient, baseDir } = readSpec(file);
       const spec = applyOverrides(raw, opts);
-      const name = file === '-' ? 'chart' : path.basename(file).replace(/\.(json5?|jsonc)$/i, '');
-      const outFile = toStdout ? null
-        : opts.out && !outIsDir ? opts.out
-          : path.join(outIsDir ? opts.out : path.dirname(file), `${name}.${format}`);
+      const name = file === '-' ? 'chart' : path.basename(file).replace(SPEC_EXT, '');
+      const outFile = outFor(file);
       if (outFile) fs.mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true });
       const ropts = { readFile: readFileForSpec, baseDir };
       let res, written = '';
@@ -220,14 +253,14 @@ async function cmdRender(argv) {
         const themeAuto = !spec.theme || spec.theme === 'auto';
         const r = renderHTML(themeAuto ? { ...spec, theme: 'paper' } : spec, { ...ropts, dark: opts.dark !== false, name, lang: opts.lang });
         res = r;
-        if (toStdout) process.stdout.write(r.html);
+        if (!outFile) process.stdout.write(r.html);
         else fs.writeFileSync(outFile, r.html);
         written = `${r.width}×${r.height}${opts.dark !== false && darkVariant(spec) ? ', light + dark' : ''}`;
       } else {
         const r = render(spec.theme === 'auto' ? { ...spec, theme: 'paper' } : spec, ropts);
         res = r;
         if (format === 'svg') {
-          if (toStdout) process.stdout.write(r.svg + '\n');
+          if (!outFile) process.stdout.write(r.svg + '\n');
           else fs.writeFileSync(outFile, r.svg);
           written = `${r.width}×${r.height}`;
         } else {
@@ -304,7 +337,7 @@ async function cmdInspect(argv) {
     fs.writeFileSync(opts.out, JSON.stringify(starter, null, 2) + '\n');
   }
   if (opts.json) {
-    console.log(JSON.stringify({ file, ...result, sample, starter: starterSpec(result, file) }, null, 2));
+    console.log(JSON.stringify({ file, ...result, sample, starter: starterSpec(result, opts.out ? dataRefFor(opts.out) : file) }, null, 2));
     return 0;
   }
   if (opts.spec && !opts.out) {
@@ -422,38 +455,48 @@ async function cmdGallery(argv) {
   const { opts, pos } = parseArgs(argv, { strings: ['out', 'title', 'intro', 'theme'], booleans: ['dark', 'help'], aliases: { o: 'out', h: 'help', t: 'theme' } });
   if (opts.help) return console.log(USAGE.gallery), 0;
   if (!pos.length) throw new UsageError('gallery needs a directory of specs or spec files.');
+  // Files named on the command line must be specs. In a folder, JSON that is not a spec (data
+  // kept next to the specs, say) is skipped with a note.
   const files = [];
   for (const p of pos) {
-    if (fs.existsSync(p) && fs.statSync(p).isDirectory()) {
-      for (const f of fs.readdirSync(p).sort()) if (/\.json5?$/i.test(f)) files.push(path.join(p, f));
-    } else files.push(p);
+    if (isDir(p)) {
+      for (const f of fs.readdirSync(p).sort()) if (SPEC_EXT.test(f)) files.push({ file: path.join(p, f), inFolder: true });
+    } else files.push({ file: p, inFolder: false });
   }
   if (!files.length) throw new UsageError('No .json specs found.');
   const out = opts.out ?? 'gallery.html';
-  const items = [];
+  const items = [], skipped = [];
   let failed = 0;
-  for (const file of files) {
+  for (const { file, inFolder } of files) {
     try {
       const { spec: raw, baseDir } = readSpec(file);
       const spec = applyOverrides(raw, opts);
-      if (!spec.type) continue;
+      if (inFolder && !spec.type) {
+        skipped.push(file);
+        continue;
+      }
       const ropts = { readFile: readFileForSpec, baseDir };
       const lightSpec = !spec.theme || spec.theme === 'auto' ? { ...spec, theme: 'paper' } : spec;
       const light = render(lightSpec, ropts);
       const dspec = opts.dark !== false ? darkVariant(lightSpec) : null;
       const dark = dspec ? render(dspec, ropts) : null;
-      items.push({ name: path.basename(file).replace(/\.json5?$/i, ''), type: light.meta.type, light, dark, spec: raw });
+      items.push({ name: path.basename(file).replace(SPEC_EXT, ''), type: light.meta.type, light, dark, spec: raw });
       const noisy = light.warnings.filter((w) => w.level !== 'info');
       if (noisy.length) {
         console.log(`${file}: ${summarize(light.warnings)}`);
         for (const w of noisy) console.log(fmtFinding(w));
       }
     } catch (e) {
+      if (inFolder && e instanceof NotASpec) {
+        skipped.push(file);
+        continue;
+      }
       if (!(e instanceof SpecError) && !(e instanceof UsageError)) throw e;
       failed++;
       console.error(`${red('error')} ${file}: ${e.message}${e.hint ? `\n  ${dim('hint:')} ${e.hint}` : ''}`);
     }
   }
+  if (skipped.length) console.error(dim(`skipped ${plural(skipped.length, 'file')} that ${skipped.length === 1 ? 'is' : 'are'} not a chart spec: ${skipped.map((f) => path.basename(f)).join(', ')}`));
   if (!items.length) throw new UsageError('Nothing rendered.');
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, galleryHTML(items, { title: opts.title ?? 'Charts', intro: opts.intro ?? '' }));
@@ -494,7 +537,7 @@ async function main(argv) {
   const fn = COMMANDS[cmd];
   if (!fn) {
     // "chart-taste chart.json" is a common shorthand for render
-    if (/\.json5?$/i.test(cmd) || cmd === '-') return cmdRender(argv);
+    if (SPEC_EXT.test(cmd) || cmd === '-') return cmdRender(argv);
     throw new UsageError(`Unknown command "${cmd}".`);
   }
   return fn(rest);
@@ -516,7 +559,7 @@ main(process.argv.slice(2)).then(
       console.error(`${red('error')} ${e.message}`);
       if (process.env.CHART_TASTE_DEBUG) console.error(e.stack);
       else console.error(dim('Set CHART_TASTE_DEBUG=1 for the stack trace. Please report it: https://github.com/yulmucoffee/chart-taste/issues'));
-      process.exitCode = 1;
+      process.exitCode = 70;
     }
   },
 );

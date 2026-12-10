@@ -48,13 +48,18 @@ async function main(argv) {
   const pages = [], results = [];
   for (const recipe of recipes) {
     const lib = path.basename(recipe, '.md');
-    pages.push(...await pagesFromRecipe(recipe, opts.out));
+    const own = await pagesFromRecipe(recipe, opts.out);
+    let outputs = own.length;
+    pages.push(...own);
     if (/^```python$/m.test(fs.readFileSync(recipe, 'utf8'))) {
       const py = runPython(recipe, lib, opts.out);
       if (py.failed) results.push(py.failed);
       results.push(...py.pngs);
       pages.push(...py.pages);
+      outputs += py.pngs.length + py.pages.length + (py.failed ? 1 : 0);
     }
+    // A recipe whose code fences stopped matching (```py, ```tsx) would otherwise pass unseen.
+    if (!outputs) results.push({ name: lib, png: '', problems: ['no chart came out of this recipe: no ```html, ```jsx or ```python block, or the Python wrote no PNG or HTML'] });
   }
   results.push(...await renderPages(pages, opts));
   results.sort((a, b) => a.name.localeCompare(b.name));

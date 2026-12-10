@@ -41,6 +41,8 @@ jobs:
           git add --intent-to-add docs
           git diff --exit-code -- docs || (echo "Run 'npm run gallery' and commit docs/." && exit 1)
       - run: node scripts/build-skill-zip.mjs
+      - name: the zip holds the skill
+        run: unzip -tq dist/chart-taste.zip && unzip -l dist/chart-taste.zip | grep -q ' chart-taste/SKILL.md$'
 
   recipes:
     name: recipes render

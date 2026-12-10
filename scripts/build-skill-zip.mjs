@@ -4,6 +4,7 @@
 // at its top. No dependencies: a small ZIP writer on top of node:zlib.
 //
 //   node scripts/build-skill-zip.mjs [out.zip]
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -24,11 +25,21 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function files(dir, base = dir) {
+// The files git tracks, so a chart rendered next to an example (or any other stray file) is not
+// shipped. Outside a git checkout, every file but dotfiles.
+function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true })
     .filter((e) => !e.name.startsWith('.') && e.name !== 'node_modules')
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name), base) : [path.join(dir, e.name)]));
+    .flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+}
+function files(dir) {
+  const git = spawnSync('git', ['ls-files', '-z', '--', '.'], { cwd: dir, encoding: 'utf8' });
+  const list = git.status === 0
+    ? git.stdout.split('\0').filter(Boolean).map((f) => path.join(dir, f)).filter((f) => fs.existsSync(f))
+    : walk(dir);
+  if (git.status !== 0) console.log('not a git checkout: packing every file in skills/chart-taste');
+  // Plain code-unit order, the same in every locale.
+  return list.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 // A fixed timestamp (2026-01-01 00:00) keeps the archive byte-for-byte reproducible.
