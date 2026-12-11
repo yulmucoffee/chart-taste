@@ -97,7 +97,7 @@ Our World in Data의 실제 데이터로 만든 35개 차트. 모든 제목은 �
 <td width="50%"><a href="https://yulmucoffee.github.io/chart-taste/#slope-netherlands-solar"><img src="docs/img/slope-netherlands-solar.png" alt="슬로프 차트: 네덜란드의 태양광 비중이 10년 만에 1%에서 5분의 1 이상으로"></a></td>
 </tr>
 <tr>
-<td><a href="https://yulmucoffee.github.io/chart-taste/#kpi-2025"><img src="docs/img/kpi-2025.png" alt="핵심 수치: 2025년 태양광 30% 성장, 석탄은 감소"></a></td>
+<td><a href="https://yulmucoffee.github.io/chart-taste/#kpi-2025"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/kpi-2025-dark.png"><img src="docs/img/kpi-2025.png" alt="핵심 수치: 2025년 태양광 30% 성장, 석탄은 감소"></picture></a></td>
 <td><a href="https://yulmucoffee.github.io/chart-taste/#waterfall-2025"><img src="docs/img/waterfall-2025.png" alt="워터폴 차트: 2025년 세계 전력 증가분의 4분의 3을 태양광이 채웠다"></a></td>
 </tr>
 </table>
@@ -218,17 +218,17 @@ gemini skills install https://github.com/yulmucoffee/chart-taste.git --path skil
 
 ## CLI와 API
 
-저장소를 클론했다면 `node skills/chart-taste/scripts/chart-taste.mjs`를 씁니다(npm에는
-`npx chart-taste`로 올라가 있습니다).
+| 명령 | 하는 일 |
+|---|---|
+| `chart-taste inspect data.csv` | 열, 범위, 추천 차트 |
+| `chart-taste inspect data.csv -o chart.json` | 고쳐 쓸 시작 스펙 |
+| `chart-taste render chart.json -o chart.png` | 차트: `.svg`, `.html`, `.png`(2배) |
+| `chart-taste check chart.json` | 편집 메모만 |
+| `chart-taste example slope` | 모든 종류의 동작하는 스펙 |
+| `chart-taste palette "#2d6bb4,#e4572e,#13a087"` | 명도 대비, 색각 이상 검사 |
 
-```bash
-node skills/chart-taste/scripts/chart-taste.mjs inspect data.csv     # 열, 범위, 추천 차트
-node skills/chart-taste/scripts/chart-taste.mjs inspect data.csv -o chart.json  # 고쳐 쓸 시작 스펙
-node skills/chart-taste/scripts/chart-taste.mjs render chart.json -o chart.svg  # .png(2배), .html
-node skills/chart-taste/scripts/chart-taste.mjs check chart.json     # 편집 메모만
-node skills/chart-taste/scripts/chart-taste.mjs example slope        # 모든 종류의 동작하는 스펙
-node skills/chart-taste/scripts/chart-taste.mjs palette "#2d6bb4,#e4572e,#13a087"  # 대비, 색각 이상
-```
+클론한 저장소에서는 `node skills/chart-taste/scripts/chart-taste.mjs`로 실행합니다. npm에서는
+`npx chart-taste`입니다.
 
 ```js
 import { render, renderHTML } from 'chart-taste';

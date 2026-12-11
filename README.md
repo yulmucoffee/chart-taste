@@ -96,7 +96,7 @@ numbers before it was written.
 <td width="50%"><a href="https://yulmucoffee.github.io/chart-taste/#slope-netherlands-solar"><img src="docs/img/slope-netherlands-solar.png" alt="Slope chart: the Netherlands went from 1% solar power to over a fifth in ten years"></a></td>
 </tr>
 <tr>
-<td><a href="https://yulmucoffee.github.io/chart-taste/#kpi-2025"><img src="docs/img/kpi-2025.png" alt="Headline numbers: solar grew 30% in 2025 while coal slipped"></a></td>
+<td><a href="https://yulmucoffee.github.io/chart-taste/#kpi-2025"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/kpi-2025-dark.png"><img src="docs/img/kpi-2025.png" alt="Headline numbers: solar grew 30% in 2025 while coal slipped"></picture></a></td>
 <td><a href="https://yulmucoffee.github.io/chart-taste/#waterfall-2025"><img src="docs/img/waterfall-2025.png" alt="Waterfall chart: solar covered three-quarters of the rise in world electricity in 2025"></a></td>
 </tr>
 </table>
@@ -216,17 +216,17 @@ whichever plotting library you have.
 
 ## CLI and API
 
-From a clone, run `node skills/chart-taste/scripts/chart-taste.mjs` (the same CLI is packaged for
-npm as `npx chart-taste`):
+| Command | What it does |
+|---|---|
+| `chart-taste inspect data.csv` | columns, ranges and suggested charts |
+| `chart-taste inspect data.csv -o chart.json` | a starter spec to edit |
+| `chart-taste render chart.json -o chart.png` | the chart: `.svg`, `.html` or `.png` (2x) |
+| `chart-taste check chart.json` | the editor's notes only |
+| `chart-taste example slope` | a working spec for any type |
+| `chart-taste palette "#2d6bb4,#e4572e,#13a087"` | contrast and color-blindness check |
 
-```bash
-node skills/chart-taste/scripts/chart-taste.mjs inspect data.csv     # columns, ranges, suggested charts
-node skills/chart-taste/scripts/chart-taste.mjs inspect data.csv -o chart.json  # a starter spec
-node skills/chart-taste/scripts/chart-taste.mjs render chart.json -o chart.svg # .png (2x) or .html
-node skills/chart-taste/scripts/chart-taste.mjs check chart.json     # the editor's notes only
-node skills/chart-taste/scripts/chart-taste.mjs example slope        # a working spec for any type
-node skills/chart-taste/scripts/chart-taste.mjs palette "#2d6bb4,#e4572e,#13a087"  # contrast, color blindness
-```
+From a clone, run it as `node skills/chart-taste/scripts/chart-taste.mjs`; from npm,
+`npx chart-taste`.
 
 ```js
 import { render, renderHTML } from 'chart-taste';

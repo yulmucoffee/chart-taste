@@ -96,7 +96,7 @@ Our World in Data の実データで作った35点。見出しはすべて、書
 <td width="50%"><a href="https://yulmucoffee.github.io/chart-taste/#slope-netherlands-solar"><img src="docs/img/slope-netherlands-solar.png" alt="スロープチャート: オランダの太陽光は10年で 1% から 5分の1以上へ"></a></td>
 </tr>
 <tr>
-<td><a href="https://yulmucoffee.github.io/chart-taste/#kpi-2025"><img src="docs/img/kpi-2025.png" alt="数字で見る: 2025年に太陽光は 30%伸び、石炭は減った"></a></td>
+<td><a href="https://yulmucoffee.github.io/chart-taste/#kpi-2025"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/kpi-2025-dark.png"><img src="docs/img/kpi-2025.png" alt="数字で見る: 2025年に太陽光は 30%伸び、石炭は減った"></picture></a></td>
 <td><a href="https://yulmucoffee.github.io/chart-taste/#waterfall-2025"><img src="docs/img/waterfall-2025.png" alt="ウォーターフォール: 2025年の世界の電力増加分の 4分の3を太陽光が埋めた"></a></td>
 </tr>
 </table>
@@ -217,17 +217,17 @@ gemini skills install https://github.com/yulmucoffee/chart-taste.git --path skil
 
 ## CLI と API
 
-クローンしたリポジトリでは `node skills/chart-taste/scripts/chart-taste.mjs` を使います(npm では
-`npx chart-taste` として公開されています)。
+| コマンド | すること |
+|---|---|
+| `chart-taste inspect data.csv` | 列、範囲、おすすめのグラフ |
+| `chart-taste inspect data.csv -o chart.json` | 編集する出発点のスペック |
+| `chart-taste render chart.json -o chart.png` | グラフ: `.svg`、`.html`、`.png`(2倍) |
+| `chart-taste check chart.json` | 編集者メモだけ |
+| `chart-taste example slope` | どの種類でも動くスペック |
+| `chart-taste palette "#2d6bb4,#e4572e,#13a087"` | コントラストと色覚の検査 |
 
-```bash
-node skills/chart-taste/scripts/chart-taste.mjs inspect data.csv     # 列、範囲、おすすめのグラフ
-node skills/chart-taste/scripts/chart-taste.mjs inspect data.csv -o chart.json  # 編集する出発点のスペック
-node skills/chart-taste/scripts/chart-taste.mjs render chart.json -o chart.svg  # .png(2倍)、.html
-node skills/chart-taste/scripts/chart-taste.mjs check chart.json     # 編集者メモだけ
-node skills/chart-taste/scripts/chart-taste.mjs example slope        # どの種類でも動くスペック
-node skills/chart-taste/scripts/chart-taste.mjs palette "#2d6bb4,#e4572e,#13a087"  # コントラスト、色覚
-```
+クローンしたリポジトリでは `node skills/chart-taste/scripts/chart-taste.mjs` として実行します。
+npm では `npx chart-taste` です。
 
 ```js
 import { render, renderHTML } from 'chart-taste';
