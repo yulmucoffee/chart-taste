@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { render, renderHTML } from '../skills/chart-taste/scripts/lib/index.mjs';
 import { parseColor, normalizeColor } from '../skills/chart-taste/scripts/lib/color.mjs';
 import { resolveTheme, resolveColor, resolveSize } from '../skills/chart-taste/scripts/lib/theme.mjs';
@@ -99,7 +99,7 @@ test('dates: month names are whole words, impossible days are refused', () => {
 
 test('output does not depend on the time zone', () => {
   const script = `
-    import { render } from ${JSON.stringify(path.join(root, 'skills/chart-taste/scripts/lib/index.mjs'))};
+    import { render } from ${JSON.stringify(pathToFileURL(path.join(root, 'skills/chart-taste/scripts/lib/index.mjs')).href)};
     const data = [{ d: '2024-01-01', v: 3 }, { d: '2024-04-01', v: 5 }, { d: '2024-07-01', v: 4 }, { d: '2024-10-01', v: 6 }];
     const spec = { type: 'line', title: 'Steady growth through 2024', source: 'Illustrative data', data, x: { field: 'd', ticks: ['2024-01-01T00:00', '2024-07-01', 'Oct 1, 2024'] }, y: 'v', annotations: [{ x: 'April 2024', y: 5, text: 'Launch' }] };
     process.stdout.write(render(spec).svg);`;
