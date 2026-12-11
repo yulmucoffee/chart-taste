@@ -12,10 +12,11 @@ const docs = [
   ...fs.readdirSync(path.join(root, 'skills/chart-taste/references')).filter((f) => f.endsWith('.md')).map((f) => `skills/chart-taste/references/${f}`),
   'README.md',
   'README.ko.md',
+  'README.ja.md',
 ].filter((f) => fs.existsSync(path.join(root, f)));
 
 // These always have examples; finding none means the pattern below stopped matching them.
-const mustHave = ['skills/chart-taste/SKILL.md', 'skills/chart-taste/references/spec.md', 'README.md', 'README.ko.md'];
+const mustHave = ['skills/chart-taste/SKILL.md', 'skills/chart-taste/references/spec.md', 'README.md', 'README.ko.md', 'README.ja.md'];
 
 for (const file of docs) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');

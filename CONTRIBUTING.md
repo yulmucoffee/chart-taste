@@ -31,7 +31,7 @@ docs/                          the GitHub Pages site (generated: don't edit by h
   `scripts/lib/` must also run in a browser: no `node:` imports there except in `png.mjs`.
 - **Deterministic output.** The same spec gives the same SVG on every machine. Text is measured
   with built-in font metrics, never with a browser.
-- **The docs are tested.** Every ` ```json ` block in `SKILL.md`, `references/*.md` and both
+- **The docs are tested.** Every ` ```json ` block in `SKILL.md`, `references/*.md` and the
   READMEs is a complete spec and must render with no warnings (`test/docs.test.mjs`).
 - **Charts tell the truth.** Example data is real and sourced, or the source line says
   "Illustrative data". Every headline in `assets/examples` is checked against the numbers by
@@ -68,7 +68,7 @@ looks right.
 1. `scripts/lib/charts/<type>.mjs`, registered in `charts/index.mjs` (with any aliases).
 2. A catalog entry in `scripts/lib/catalog.mjs`: the job, when to use it, the data shape and a
    working example spec. `chart-taste example <type>` and the tests use it.
-3. A section in `references/spec.md`, a row in the tables in `SKILL.md` and both READMEs, and a
+3. A section in `references/spec.md`, a row in the tables in `SKILL.md` and the READMEs, and a
    line in `references/choosing.md` saying when to pick it over its neighbors.
 4. A real-data example in `scripts/examples/build.py` with a checked headline, then
    `npm run gallery`. Add it to `ORDER` in `scripts/build-gallery.mjs`.
@@ -89,7 +89,7 @@ Every full example must be a complete, runnable block (` ```html ` page, ` ```js
 with a default export, or ` ```python ` script) using the same data as the other recipes. Add
 a JavaScript library to `scripts/recipes/package.json` (a Python one to the `pip install` lines
 here and in `.github/workflows/ci.yml`), run the harness, compare your PNGs with the
-renderer's output for the same data, and list the recipe in `SKILL.md` and both READMEs.
+renderer's output for the same data, and list the recipe in `SKILL.md` and the READMEs.
 
 Wanted: ggplot2, seaborn, Bokeh, Swift Charts, Jetpack Compose, Flutter (fl_chart),
 Excel and Google Sheets.

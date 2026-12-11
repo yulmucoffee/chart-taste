@@ -45,6 +45,7 @@ test('the type count in the docs is the real one', () => {
   assert.ok(words[n], `add the word for ${n} to test/meta.test.mjs`);
   assert.match(read('README.md'), new RegExp(`^${words[n]} types, `, 'm'), 'README.md');
   assert.match(read('README.ko.md'), new RegExp(`${n}가지`), 'README.ko.md');
+  assert.match(read('README.ja.md'), new RegExp(`${n}種類`), 'README.ja.md');
 });
 
 test('every chart type is documented', () => {
@@ -53,10 +54,12 @@ test('every chart type is documented', () => {
   const headings = [...spec.matchAll(/^### (.+)$/gm)].map((m) => m[1]).join(', ');
   const en = section(read('README.md'), '## Chart types', '## In your own code');
   const ko = read('README.ko.md');
+  const ja = read('README.ja.md');
   for (const type of Object.keys(CHARTS)) {
     assert.match(headings, new RegExp(`(^|, )${type}(,|$)`), `### ${type} in references/spec.md`);
     assert.ok(en.includes(`\`${type}\``), `${type} in the README chart types table`);
     assert.ok(ko.includes(`\`${type}\``), `${type} in README.ko.md`);
+    assert.ok(ja.includes(`\`${type}\``), `${type} in README.ja.md`);
   }
 });
 
@@ -68,14 +71,14 @@ test('every recipe is listed in SKILL.md and both READMEs', () => {
     assert.ok(names[lib], `add ${lib} to the names in test/meta.test.mjs`);
     assert.ok(description.includes(names[lib]), `${names[lib]} in SKILL.md description`);
     assert.ok(skill.includes(`\`${lib}\``), `\`${lib}\` in the recipes row of SKILL.md's reference table`);
-    for (const doc of ['README.md', 'README.ko.md']) {
+    for (const doc of ['README.md', 'README.ko.md', 'README.ja.md']) {
       assert.ok(read(doc).includes(`recipes/${f}`), `recipes/${f} linked from ${doc}`);
     }
   }
 });
 
 test('files the docs point at exist', () => {
-  for (const doc of ['README.md', 'README.ko.md', 'CONTRIBUTING.md', 'skills/chart-taste/SKILL.md']) {
+  for (const doc of ['README.md', 'README.ko.md', 'README.ja.md', 'CONTRIBUTING.md', 'skills/chart-taste/SKILL.md']) {
     const base = path.dirname(path.join(root, doc));
     for (const [, link, src] of read(doc).matchAll(/\]\(((?!https?:|#|mailto:)[^)\s]+)\)|src="((?!https?:)[^"]+)"/g)) {
       const target = link ?? src;

@@ -20,8 +20,8 @@ npm run gallery                            # after any change to rendering
 - Rendering is deterministic. Don't measure text with a browser or read the clock.
 - `docs/` and `skills/chart-taste/assets/examples/` are generated. Change the generator
   (`scripts/build-gallery.mjs`, `scripts/examples/build.py`), then regenerate.
-- Every ` ```json ` block in `SKILL.md`, `references/*.md`, `README.md` and `README.ko.md` must
-  render without warnings. If you change the spec format, update those blocks.
+- Every ` ```json ` block in `SKILL.md`, `references/*.md` and the READMEs (`README.md`,
+  `README.ko.md`, `README.ja.md`) must render without warnings. If you change the spec format, update those blocks.
 - Never invent data for an example. Real data needs a source; anything else says
   "Illustrative data" in the source line.
 - After a rendering change, render a PNG and look at it. Tests catch NaN and warnings; they
@@ -32,12 +32,12 @@ npm run gallery                            # after any change to rendering
 - **Version**: `package.json`, `skills/chart-taste/scripts/lib/version.mjs`, the `metadata`
   in `SKILL.md`, `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`
   (`test/meta.test.mjs` checks them).
-- **Type count** ("26 chart types"): `SKILL.md`'s description, both READMEs, the plugin
+- **Type count** ("26 chart types"): `SKILL.md`'s description, the READMEs, the plugin
   descriptions and `CHANGELOG.md`.
 - **Plugin descriptions**: identical in `.claude-plugin/plugin.json`,
   `.claude-plugin/marketplace.json` and `.codex-plugin/plugin.json`.
 - **Recipes**: a new recipe is listed in `SKILL.md`'s description and reference table, and in
-  both READMEs.
+  the READMEs.
 
 ## Writing
 
